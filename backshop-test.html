@@ -62,6 +62,8 @@
   .fach.gruen{border-color:var(--g);background:#eef8f0}
   .fach.gelb{border-color:var(--o);background:#fff7e6}
   .fach.rot{border-color:var(--r);background:#fdeeed}
+  .fach.fremd{border-color:#9aa0a6;background:#ececec;color:#6b6f73}
+  .fach.fremd .mark{color:#6b6f73}
   .fach.aktiv{outline:3px solid var(--blue)}
   .fach .mark{position:absolute;top:4px;right:6px;font-size:.8rem;font-weight:700}
   .fach.gruen .mark{color:var(--g)}.fach.gelb .mark{color:var(--o)}.fach.rot .mark{color:var(--r)}
@@ -389,7 +391,9 @@ $("los").onclick = async () => {
     // 08.10.: Schneiden + Hochladen der Ausschnitte parallel (vorher Schleife nacheinander).
     let hinweis1b = "";
     try {
-      const boxen = (Array.isArray(j.faecher_boxen) ? j.faecher_boxen : []).filter(b => bilder[b.modul] && bilder[b.modul].quelle);
+      // 01.12.2026: Faecher mit Fremdware werden nicht ausgeschnitten und nicht gezaehlt (spart den Modellaufruf)
+      const fremdFaecher = new Set((j.zaehlung || []).filter(f => f.fremd).map(f => `${f.modul}/${f.reihe}/${f.spalte}`));
+      const boxen = (Array.isArray(j.faecher_boxen) ? j.faecher_boxen : []).filter(b => bilder[b.modul] && bilder[b.modul].quelle && !fremdFaecher.has(`${b.modul}/${b.reihe}/${b.spalte}`));
       if (boxen.length) {
         let ausFertig = 0;
         fortschritt(55, `Fächer werden ausgeschnitten (0 von ${boxen.length})`);
@@ -430,14 +434,16 @@ $("los").onclick = async () => {
 // ---- Schritt 2: Ampel und Bestaetigen --------------------------------------
 // gruen: von Hand bestaetigt, in backshop_fach bestaetigt, oder Uebersicht und Ausschnitt nennen denselben Artikel
 // gelb:  Artikel nur aus einer Quelle  ·  rot: kein Artikel
+// 01.12.2026: Fach mit Fremdware (f.fremd) ist irrelevant - gilt als erledigt, wird nicht gezaehlt und nicht empfohlen
 function ampelEinzel(f) {
+  if (f.fremd) return "gruen";
   if (f.hand || f.lesung === "bestaetigt" || f.lesung === "sicher") return f.sap_artnr ? "gruen" : "rot";
   return f.sap_artnr ? "gelb" : "rot";
 }
 // Fach mit zwei Artikeln (zweit): die schlechtere Haelfte bestimmt die Farbe
 function ampel(f) {
   const a = ampelEinzel(f);
-  if (!f.zweit) return a;
+  if (!f.zweit || f.fremd) return a;
   const b = ampelEinzel(f.zweit);
   const rang = { rot: 0, gelb: 1, gruen: 2 };
   return rang[a] <= rang[b] ? a : b;
@@ -451,6 +457,7 @@ function rasterZeigen() {
     for (const f of nachModul[m]) {
       const a = ampel(f), i = FAECHER.indexOf(f);
       const mark = a === "gruen" ? "✓" : a === "gelb" ? "?" : "!";
+      if (f.fremd) { h += `<div class="fach fremd ${AKTIV === i ? "aktiv" : ""}" onclick="bearbeiten(${i})"><span class="mark">–</span><div class="n">–</div>Fremdware<div class="klein">nicht relevant</div></div>`; continue; }
       const alt = f.hand ? "" : (f.belegung_alt ? `<div class="alt">war: ${kurz(f.belegung_alt)}</div>` : f.aus_belegung ? `<div class="alt">aus Belegung – prüfen</div>` : "") + (f.hinweis && ampel(f) !== "gruen" ? `<div class="alt">${esc(f.hinweis)}</div>` : "");
       if (f.zweit) {
         // halb/halb: links der erste, rechts der zweite Artikel desselben Fachs
@@ -473,13 +480,13 @@ function bearbeiten(i) {
   const ed = $("editor");
   ed.classList.remove("versteckt");
   ed.innerHTML = `<b>Modul ${f.modul}, Reihe ${f.reihe}, Spalte ${f.spalte}</b> <span class="klein">gelesen: ${esc(f.schild_text) || "–"} · ${f.preis != null ? f.preis.toFixed(2) + " €" : "–"}${f.schild_c ? ` · Ausschnitt: ${esc(f.schild_c)}${f.preis_c != null ? " " + Number(f.preis_c).toFixed(2) + " €" : ""}` : ""}${f.hinweis ? ` · ${esc(f.hinweis)}` : ""}</span>
-    <div class="zeile"><div><label>Artikel (Name, PLU oder EAN)</label><input type="text" id="ed_art" list="artikelliste" value="${esc(f.bezeichnung || f.schild_text || "")}"></div>
+    <div class="zeile"><div><label>Artikel (Name, PLU oder EAN)</label><input type="text" id="ed_art" list="artikelliste" value="${esc(f.fremd ? "" : (f.bezeichnung || f.schild_text || ""))}"></div>
     <div><label>Stück</label><input type="number" id="ed_n" min="0" step="1" value="${f.anzahl}"></div></div>
     ${f.zweit ? `<div class="zeile"><div><label>2. Artikel im selben Fach</label><input type="text" id="ed_art2" list="artikelliste" value="${esc(f.zweit.bezeichnung || f.zweit.schild_text || "")}"></div>
     <div><label>Stück</label><input type="number" id="ed_n2" min="0" step="1" value="${f.zweit.anzahl}"></div></div>
     <div class="klein">Gelesen: ${esc(f.zweit.schild_text) || "–"} · ${f.zweit.preis != null ? Number(f.zweit.preis).toFixed(2) + " €" : "–"} · <a href="#" onclick="zweitEntfernen();return false">zweiten Artikel entfernen</a></div>` : `<div class="klein"><a href="#" onclick="zweitAnlegen();return false">+ zweiter Artikel im selben Fach</a></div>`}
-    <div class="knoepfe"><button type="button" onclick="uebernehmen()">Übernehmen</button><button type="button" class="zweit" onclick="uebernehmen(0)">Fach leer</button><button type="button" class="zweit" onclick="editorZu()">Abbrechen</button></div>
-    <div class="klein" id="ed_hinweis" style="margin-top:6px"></div>`;
+    <div class="knoepfe"><button type="button" onclick="uebernehmen()">Übernehmen</button><button type="button" class="zweit" onclick="uebernehmen(0)">Fach leer</button><button type="button" class="zweit" onclick="fremdSetzen()">Fremdware (nicht relevant)</button><button type="button" class="zweit" onclick="editorZu()">Abbrechen</button></div>
+    <div class="klein" id="ed_hinweis" style="margin-top:6px">${f.fremd ? `Dieses Fach ist als Fremdware markiert: Es wird nicht gezählt und nicht empfohlen. Liegt hier wieder eigene Ware, Artikel wählen und „Übernehmen“ – oder <a href="#" onclick="fremdAufheben();return false">Markierung aufheben</a>.` : ""}</div>`;
   rasterZeigen();
   ed.scrollIntoView({ behavior: "smooth", block: "nearest" });
   $("ed_art").focus();
@@ -496,6 +503,7 @@ function uebernehmen(leer) {
     a2 = artikelFinden($("ed_art2").value);
     if (!a2) { $("ed_art2").style.borderColor = "#b3261e"; $("ed_hinweis").textContent = "2. Artikel nicht in der Liste dieses Markts – Name aus der Liste wählen oder PLU/EAN eingeben."; return; }
   }
+  f.fremd = false; if (f.lesung === "fremd") f.lesung = "unsicher";
   f.sap_artnr = a.sap_artnr; f.bezeichnung = a.bezeichnung;
   f.anzahl = leer === 0 ? 0 : Math.max(0, Math.round(Number($("ed_n").value) || 0));
   f.hand = true;
@@ -503,6 +511,11 @@ function uebernehmen(leer) {
   editorZu();
 }
 window.uebernehmen = uebernehmen;
+// 01.12.2026 (Benedikt): Fach als Fremdware bezeichnen - irrelevant fuer Zaehlung und Empfehlung; wird mit der Auswertung gespeichert
+function fremdSetzen() { const f = FAECHER[AKTIV]; f.fremd = true; f.sap_artnr = null; f.bezeichnung = "Fremdware"; f.anzahl = 0; f.zweit = null; f.hand = true; f.belegung_alt = null; f.aus_belegung = false; f.hinweis = null; editorZu(); }
+window.fremdSetzen = fremdSetzen;
+function fremdAufheben() { const f = FAECHER[AKTIV]; f.fremd = false; f.bezeichnung = null; f.hand = false; f.lesung = "unbekannt"; bearbeiten(AKTIV); }
+window.fremdAufheben = fremdAufheben;
 function zweitAnlegen() { const f = FAECHER[AKTIV]; f.zweit = { sap_artnr: null, bezeichnung: null, schild_text: null, preis: null, anzahl: 0 }; bearbeiten(AKTIV); }
 function zweitEntfernen() { const f = FAECHER[AKTIV]; f.zweit = null; bearbeiten(AKTIV); }
 window.zweitAnlegen = zweitAnlegen; window.zweitEntfernen = zweitEntfernen;
@@ -563,8 +576,9 @@ $("auswerten").onclick = async () => {
   try {
     const zaehlung = [];
     for (const f of FAECHER) {
-      zaehlung.push({ modul: f.modul, reihe: f.reihe, spalte: f.spalte, sap_artnr: f.sap_artnr, bezeichnung: f.bezeichnung,
-        schild_text: f.schild_text, preis: f.preis, anzahl: f.anzahl, bestaetigt: ampelEinzel(f) === "gruen" });
+      zaehlung.push({ modul: f.modul, reihe: f.reihe, spalte: f.spalte, sap_artnr: f.fremd ? null : f.sap_artnr, bezeichnung: f.bezeichnung,
+        schild_text: f.schild_text, preis: f.preis, anzahl: f.fremd ? 0 : f.anzahl, bestaetigt: ampelEinzel(f) === "gruen", fremd: !!f.fremd });
+      if (f.fremd) continue;
       // zweiter Artikel im selben Fach: zaehlt im Bestand mit (teil 2), wird nicht als Belegung gelernt
       if (f.zweit && f.zweit.sap_artnr) zaehlung.push({ teil: 2, modul: f.modul, reihe: f.reihe, spalte: f.spalte, sap_artnr: f.zweit.sap_artnr, bezeichnung: f.zweit.bezeichnung,
         schild_text: f.zweit.schild_text, preis: f.zweit.preis, anzahl: f.zweit.anzahl, bestaetigt: ampelEinzel(f.zweit) === "gruen" });
