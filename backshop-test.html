@@ -51,7 +51,7 @@
   td,th{padding:6px 6px;border-bottom:1px solid #eee;text-align:left;vertical-align:top}
   th{font-size:.78rem;color:var(--grau);font-weight:600}
   td.z{text-align:right;white-space:nowrap}
-  .nachbacken{color:var(--g);font-weight:700}.zuviel{color:var(--r);font-weight:700}.reicht{color:var(--grau)}
+  .backliste{border:2px solid var(--g);border-radius:8px;padding:8px;margin:8px 0}.backliste button{margin-top:8px}.nachbacken{color:var(--g);font-weight:700}.zuviel{color:var(--r);font-weight:700}.reicht{color:var(--grau)}
   /* Backprogramm-Kopfzeilen wie im Backshop-Reiter der App (.bs-color-*) */
   .bs-color-header{margin:12px 0 4px;padding:8px 12px;border-radius:8px;font-weight:bold;color:#1e293b;font-size:14px;border:2px solid rgba(0,0,0,.08)}
   .bs-color-yellow{background:#fff200}.bs-color-blue{background:#8db4e2;color:#0c1f3c}.bs-color-orange{background:#ffc000}
@@ -608,6 +608,16 @@ function zeigen(j) {
     : hz.art === "4h" ? `bis ${hz.bis} Uhr (nächste 4 Stunden)` : `bis Ladenschluss ${hz.schluss ?? ""} Uhr`;
   let h = `<div class="box"><h2><span class="nr">3</span>Empfehlung <span class="klein">${esc(bisText)}</span></h2><span class="klein">${esc(z.wochentag)} ${z.stunde} Uhr · Restabsatz = Mittel der letzten ${j.wochen_basis} ${esc(z.wochentag)}e von jetzt ${hz.art === "backzeit" ? `bis ${hz.bis} Uhr; der Bestand im Fach deckt bis ${hz.ab} Uhr` : esc(bisText)}${hz.art === "schluss" && $("horizont").value === "4h" ? " — 4-Stunden-Auswahl nicht möglich, weniger als 6 Stunden bis Ladenschluss" : ""}</span>
   <div class="klein">Gruppiert nach Backprogramm (Zuordnung nach Artikelname wie im Backshop-Reiter der App).</div>`;
+  // 09.12.2026: Backliste zuerst (Benedikt 09.12. 20:51 nach der Auswertung: nachmittags wird zu wenig gebacken, abends viele Faecher leer).
+  // Nur Artikel mit Nachbacken, groesste Menge oben; der Knopf hakt den Lauf ab (backshop_foto.abgehakt_am), damit messbar wird, ob gebacken wurde.
+  const backen = (j.empfehlung || []).filter(e => e.nachbacken > 0).sort((a, b) => b.nachbacken - a.nachbacken);
+  const abend = hz.art === "backzeit" && (hz.letzte_backzeit_vorbei || hz.bis === hz.schluss);
+  if (backen.length) {
+    h += `<div class="backliste"><b>${abend ? "Abendliste – reicht bis Ladenschluss" : "Jetzt backen"}: ${backen.length} Artikel, ${backen.reduce((a, e) => a + e.nachbacken, 0)} Stück</b>
+    <table><tr><th>Artikel</th><th class="z">Backen</th><th class="z">Im Fach</th></tr>`;
+    for (const e of backen) h += `<tr><td>${kurz(e.bezeichnung)}</td><td class="z nachbacken">${e.nachbacken}</td><td class="z">${e.ist}</td></tr>`;
+    h += `</table><button id="gebacken" type="button">Gebacken – Liste erledigt</button> <span id="status3" class="klein"></span></div>`;
+  } else h += `<div class="backliste"><b>Nichts nachzubacken.</b></div>`;
   // Nach Backprogramm gruppieren, Reihenfolge wie ORDERSATZ_SECTIONS; innerhalb: Nachbacken zuerst
   const gruppen = new Map();
   for (const e of j.empfehlung || []) { const k = artikelToBackprogramm(e.bezeichnung) || "auftau"; if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(e); }
@@ -628,6 +638,18 @@ function zeigen(j) {
   }
   h += `<details><summary>Rohdaten</summary><pre class="klein" style="white-space:pre-wrap">${esc(JSON.stringify({ lesung: LESUNG, empfehlung: j }, null, 1))}</pre></details></div>`;
   $("ergebnis").innerHTML = h;
+  // 09.12.2026: Lauf abhaken (Funktion backshop_foto_abhaken in der Datenbank)
+  const kn = $("gebacken");
+  if (kn) kn.onclick = async () => {
+    kn.disabled = true; $("status3").textContent = "wird gespeichert …";
+    try {
+      const r = await fetch(`${SB_URL}/rest/v1/rpc/backshop_foto_abhaken`, { method: "POST", headers: { ...H, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_id: LESUNG.id, p_von: "Testseite" }) });
+      const a = await r.json();
+      if (!r.ok || !a.ok) throw new Error(a.message || a.grund || ("Fehler " + r.status));
+      $("status3").textContent = "Erledigt gespeichert.";
+    } catch (e) { kn.disabled = false; $("status3").textContent = "Nicht gespeichert: " + e.message; }
+  };
 }
 </script>
 </body>
