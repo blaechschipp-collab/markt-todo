@@ -1158,7 +1158,8 @@ async function start(){
   marktSetzen(BACKSHOP_MARKETS.includes(gemerkt) ? gemerkt : BACKSHOP_MARKETS[0]);
 }
 if(typeof document !== "undefined"){
-  const los = () => start().catch(e => {
+  // Nur auf der Bäckerei-Seite starten: baeckerei_upload.js bindet diese Datei auch auf anderen Seiten ein (nur Rechenfunktionen)
+  const los = () => document.getElementById("bkMaerkte") && start().catch(e => {
     const c = document.getElementById("bkInhalt");
     if(c) c.innerHTML = `<div class="bk-karte bk-hinweis fehler">Die Seite konnte nicht gestartet werden: ${esc(e.message || e)}</div>`;
   });

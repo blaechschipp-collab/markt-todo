@@ -132,8 +132,9 @@ h1{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:34
 .bk-bestkopf .gesamt{margin-top:6px}
 .bk-best{background:var(--karte);border:1px solid var(--linie);border-radius:14px;padding:16px}
 .bk-best .kopf{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
-.bk-best .name{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:25px;line-height:1.1}
-.bk-best .auf{background:rgba(255,221,0,.1);border:2px solid var(--gelb);border-radius:12px;padding:8px 14px;text-align:center;min-width:150px;flex:0 0 auto}
+.bk-best .kopf>div:first-child{flex:1 1 0;min-width:0}
+.bk-best .name{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:25px;line-height:1.1;overflow-wrap:anywhere}
+.bk-best .auf{background:rgba(255,221,0,.1);border:2px solid var(--gelb);border-radius:12px;padding:8px 14px;text-align:center;min-width:140px;flex:0 0 auto}
 .bk-best .lbl{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--matt);font-weight:700}
 .bk-best .auf .val{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:50px;line-height:1;color:var(--gelb)}
 .bk-best .auf .sub{font-size:13px;color:var(--matt);margin-top:2px}

@@ -62,7 +62,10 @@ a:hover { color: #fff; }
 
 /* ---------- Gerüst ---------- */
 .geruest { width: 100%; max-width: 1760px; margin: 0 auto; min-height: 100vh; padding: 22px 0 32px clamp(10px, 1.2vw, 20px); display: flex; gap: 4px; }
-.leiste { flex: 0 0 224px; align-self: flex-start; position: sticky; top: 22px; max-height: calc(100vh - 44px); overflow-y: auto; background: var(--karte); border-radius: 20px; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+.leiste { flex: 0 0 224px; align-self: flex-start; position: sticky; top: 22px; max-height: calc(100vh - 44px); overflow-y: auto; scrollbar-width: none; background: var(--karte); border-radius: 20px; padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+.leiste::-webkit-scrollbar { display: none; }
+.ruhe-uhr { text-align: center; font-size: 13px; color: var(--leise); font-variant-numeric: tabular-nums; }
+.ruhe-uhr.ruhe-knapp { color: var(--rot, #ff8a80); font-weight: 700; }
 .leiste-logo { padding: 4px 8px 8px; }
 .leiste-logo img { display: block; width: 100%; height: auto; }
 .leiste-wer { padding: 2px 10px 6px; font-size: 13px; color: var(--leise); }

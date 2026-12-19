@@ -269,7 +269,36 @@ async function rein() {
   beiHash();
 }
 
+/* ---------- Automatische Abmeldung nach 10 Minuten ohne Eingabe ---------- */
+const RUHE_MS = 10 * 60 * 1000, RUHE = 'ls_ruhe';
+let ruheBis = 0, ruheTakt = null, ruheGeschrieben = 0;
+function ruheNeu() {
+  if (!z.ich) return;
+  ruheBis = Date.now() + RUHE_MS;
+  if (ruheBis - ruheGeschrieben > 5000) { ruheGeschrieben = ruheBis; try { localStorage.setItem(RUHE, String(ruheBis)); } catch (e) { /* ohne Speicher */ } }
+}
+function ruheZeigen() {
+  if (!z.ich) { ruheStopp(); return; }
+  try { const fremd = Number(localStorage.getItem(RUHE)) || 0; if (fremd > ruheBis) ruheBis = fremd; } catch (e) { /* ohne Speicher */ }
+  const rest = Math.max(0, Math.ceil((ruheBis - Date.now()) / 1000));
+  if (rest <= 0) { ruheStopp(); abmelden('Automatisch abgemeldet nach 10 Minuten ohne Eingabe.'); return; }
+  const el = document.getElementById('ruhe-uhr');
+  if (el) { el.textContent = 'Automatische Abmeldung in ' + Math.floor(rest / 60) + ':' + String(rest % 60).padStart(2, '0'); el.classList.toggle('ruhe-knapp', rest <= 60); }
+}
+function ruheStart() {
+  if (ruheTakt) return;
+  ruheGeschrieben = 0; ruheNeu();
+  for (const art of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(art, ruheNeu, { passive: true, capture: true });
+  ruheTakt = setInterval(ruheZeigen, 1000); ruheZeigen();
+}
+function ruheStopp() {
+  if (ruheTakt) clearInterval(ruheTakt);
+  ruheTakt = null;
+  for (const art of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.removeEventListener(art, ruheNeu, { capture: true });
+}
+
 async function abmelden(meldung) {
+  ruheStopp();
   z.selbst = true; z.ich = null; z.dash.clear(); z.adm = null;
   schreib(false, PW_OFFEN, null); schreib(false, MERKFRAGE, null);
   try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* Sitzung war schon weg */ }
@@ -293,13 +322,13 @@ function beiHash() {
   let ort = { markt: ziel.markt, bereich: ziel.markt ? ziel.bereich : null };
   if (!ziel.da || !ortBekannt(ort) || !L.darfSicht(z.rechte, ort.markt, ort.bereich)) ort = z.einstiege[0];
   z.ort = { markt: ort.markt || null, bereich: ort.bereich || null };
-  z.seite = L.seiteGueltig(ziel.seite, z.ort, z.struktur, z.ich.rolle) ? ziel.seite : 'dash';
+  z.seite = L.seiteGueltig(ziel.seite, z.ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne') ? ziel.seite : 'dash';
   zeichne();
 }
 function geh(ort, seite) {
   const zielOrt = ort || z.ort;
   if (!L.darfSicht(z.rechte, zielOrt.markt, zielOrt.bereich)) return;
-  const s = L.seiteGueltig(seite || z.seite, zielOrt, z.struktur, z.ich.rolle) ? (seite || z.seite) : 'dash';
+  const s = L.seiteGueltig(seite || z.seite, zielOrt, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne') ? (seite || z.seite) : 'dash';
   const neu = L.hashBauen(zielOrt, s);
   z.menue = false;
   if (location.hash === neu) beiHash(); else location.hash = neu;
@@ -328,7 +357,7 @@ function zeichne() {
 }
 
 function zeichneLeiste() {
-  const t = z.teile, liste = L.seitenListe(z.ort, z.struktur, z.ich.rolle), d = z.dash.get(dashKey(z.ort)), zaehler = (d && d.daten && d.daten.zaehler) || {};
+  const t = z.teile, liste = L.seitenListe(z.ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne'), d = z.dash.get(dashKey(z.ort)), zaehler = (d && d.daten && d.daten.zaehler) || {};
   t.leiste.classList.toggle('offen', z.menue); t.schleier.classList.toggle('offen', z.menue);
   t.menueKnopf.setAttribute('aria-expanded', String(z.menue));
   t.mobilOrt.textContent = L.ortText(z.ort);
@@ -345,8 +374,9 @@ function zeichneLeiste() {
     h('div', { class: 'leiste-wer' }, 'Angemeldet: ' + (z.ich.name || z.ich.benutzername)),
     punkte,
     h('div', { class: 'leiste-fuss' },
-      h('a', { class: 'knopf', href: BAECKEREI_SEITE }, 'Bäckerei – Backempfehlung'),
+      h('div', { id: 'ruhe-uhr', class: 'ruhe-uhr', 'aria-live': 'off' }),
       knopf('Abmelden', () => abmelden(''))));
+  ruheStart(); ruheZeigen();
 }
 
 /* Frage "angemeldet bleiben" – nur wenn es die Verwaltung für diesen Benutzer erlaubt hat */
@@ -398,7 +428,7 @@ function fehlerKarte(e, titel) {
 
 async function zeichneInhalt() {
   const lauf = ++z.lauf, t = z.teile, ort = { ...z.ort }, seite = z.seite;
-  const name = (L.seitenListe(ort, z.struktur, z.ich.rolle).find((n) => n.id === seite) || {}).name || 'Leitstand';
+  const name = (L.seitenListe(ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne').find((n) => n.id === seite) || {}).name || 'Leitstand';
   const aktuell = () => lauf === z.lauf && !!z.ich;
   const zeig = (...k) => { if (aktuell()) setze(t.inhalt, k); return aktuell(); };
   /* Nach einem Seitenwechsel steht der Fokus im Leeren (die Leiste wurde neu gezeichnet) – dann auf die Überschrift setzen */
@@ -486,7 +516,7 @@ function zeigeDash(d, ort, kal) {
   const gelb = h('section', { class: 'karte schmal gelb-kasten' }, h('h2', {}, ebene === 'alle' ? 'Braucht eine Entscheidung' : 'Heute zu erledigen'));
   if (!zutun.length) gelb.append(h('p', { class: 'gelb-leer' }, 'Im Moment ist nichts offen.'));
   for (const a of zutun) {
-    const erreichbar = a.seite && L.seiteGueltig(a.seite, ort, z.struktur, z.ich.rolle);
+    const erreichbar = a.seite && L.seiteGueltig(a.seite, ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne');
     gelb.append(h(erreichbar ? 'button' : 'div', { type: erreichbar ? 'button' : null, class: 'zutun', onclick: erreichbar ? () => geh(ort, a.seite) : null },
       h('span', { class: 'zutun-zahl' }, a.zahl == null ? '' : String(a.zahl)),
       h('span', { class: 'zutun-text' }, h('span', { class: 'zutun-titel' }, a.titel || ''), a.text || ''),
@@ -607,7 +637,7 @@ const rolleText = (r) => (ROLLEN.find((x) => x[0] === r) || [r, r || '–'])[1];
 const alsListe = (d, ...namen) => { if (Array.isArray(d)) return d; for (const n of namen) if (d && Array.isArray(d[n])) return d[n]; return []; };
 
 async function zeigeBenutzer(zeig, aktuell) {
-  if (z.ich.rolle !== 'verwaltung') { zeig(kopf('Benutzer', 'Verwaltung', zurueck()), h('section', { class: 'karte' }, h('p', { class: 'meldung meldung-fehler' }, 'Kein Zugriff auf diese Ansicht.'))); return; }
+  if (!z.ich.benutzer_admin) { zeig(kopf('Benutzer', 'Verwaltung', zurueck()), h('section', { class: 'karte' }, h('p', { class: 'meldung meldung-fehler' }, 'Kein Zugriff auf diese Ansicht.'))); return; }
   if (!z.adm) z.adm = { offen: null, link: null };
   const [benutzer, anfragen] = await Promise.all([ruf('ls_admin_benutzer'), ruf('ls_admin_anfragen').catch((e) => ({ fehler: e }))]);
   if (!aktuell()) return;
