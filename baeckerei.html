@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#06172a">
+<title>Leitstand – Bäckerei</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="baeckerei.css">
+</head>
+<body>
+<header class="bk-kopf">
+  <img src="logo_weiss.png" alt="EDEKA Paul" class="bk-logo">
+  <div class="bk-kopftext"><div class="bk-marke">Leitstand</div><div class="bk-bereich">Bäckerei</div></div>
+  <a class="bk-anmelden" href="index.html">Zur Anmeldung</a>
+</header>
+
+<main class="bk-haupt">
+  <nav class="bk-reiter" aria-label="Bereich">
+    <button class="bk-reit aktiv" id="bkReiterBack" data-akt="reiter-back">Backempfehlung</button>
+    <button class="bk-reit" id="bkReiterBestell" data-akt="reiter-bestell">Bestellung</button>
+  </nav>
+  <section class="bk-karte bk-steuer">
+    <div class="bk-zeile">
+      <div class="bk-segmente" id="bkMaerkte" aria-label="Markt"></div>
+      <div class="bk-segmente" id="bkZeitraum" aria-label="Zeitraum">
+        <button class="bk-seg aktiv" id="bkTabHeute" data-akt="heute">Heute</button>
+        <button class="bk-seg" id="bkTabMorgen" data-akt="morgen">Für morgen</button>
+      </div>
+    </div>
+    <div id="bkSteuerBack">
+    <h1 id="bkTitel">Backempfehlung heute</h1>
+    <p class="bk-unter" id="bkUnter">Empfehlungen für die nächsten Stunden auf Basis der bisherigen Verkaufsdaten.</p>
+    <div class="bk-felder">
+      <label>Wochentag<select id="bkWochentag"></select></label>
+      <label>Bezugszeit<input id="bkZeit" type="time"></label>
+      <label>&nbsp;<button class="bk-knopf gelb" data-akt="jetzt">Jetzt</button></label>
+      <label>Sortierung<select id="bkSortierung">
+        <option value="amount">Nach Menge</option>
+        <option value="backprogramm">Nach Backprogramm (Farbe)</option>
+      </select></label>
+      <label>Ansicht<span class="bk-segmente klein">
+        <button class="bk-seg aktiv" id="bkAnsKarten" data-akt="karten">Karten</button>
+        <button class="bk-seg" id="bkAnsTabelle" data-akt="tabelle">Tabelle</button>
+      </span></label>
+      <label id="bkVerfahrenWahl" hidden>Verfahren<select id="bkVerfahren">
+        <option value="bisher">Wie bisher (Verkaufsdaten)</option>
+        <option value="bild">Bild (BETA)</option>
+      </select></label>
+      <label class="breit">Artikel suchen<input id="bkSuche" type="search" placeholder="z. B. Brötchen, Croissant, 4311501 ..." autocomplete="off"></label>
+    </div>
+    <div class="bk-klein" id="bkKopfzeile"></div>
+    </div>
+    <div id="bkSteuerBestell" hidden>
+      <h1>Bestellempfehlung</h1>
+      <p class="bk-unter">Basierend auf den historischen Verkäufen und dem aktuellen Ordersatz.</p>
+      <div class="bk-felder">
+        <label>Reichweite (ab Lieferung)<select id="bkBestellReichweite">
+          <option value="3" selected>3 Verkaufstage (Standard)</option>
+          <option value="5">5 Verkaufstage</option>
+          <option value="7">7 Verkaufstage</option>
+        </select></label>
+        <label>Anzeigen<select id="bkBestellFilter">
+          <option value="needed">Nur Artikel mit Bedarf</option>
+          <option value="all">Alle Ordersatz-Artikel</option>
+        </select></label>
+        <label class="breit">Suche<input id="bkBestellSuche" type="search" placeholder="z. B. Brötchen, Croissant, EAN ..." autocomplete="off"></label>
+      </div>
+      <div class="bk-status" id="bkBestellStatus"></div>
+    </div>
+  </section>
+
+  <div id="bkSeiteBack">
+    <section class="bk-summe" id="bkSumme"></section>
+    <section id="bkInhalt"><div class="bk-karte bk-hinweis">Lade ...</div></section>
+    <!-- Verfahren "Bild (BETA)": wie in der heutigen App die Foto-Seite im Rahmen, Markt fest aus der Auswahl oben -->
+    <section id="bkBild" hidden>
+      <p class="bk-bildhinweis">BETA: Foto je Modul des Backshop-Automaten → Fächer prüfen → Empfehlung. Läuft neben dem bisherigen Verfahren. <a id="bkBildLink" href="baeckerei_bild.html" target="_blank" rel="noopener">In eigenem Fenster öffnen</a></p>
+      <iframe id="bkBildRahmen" class="bk-rahmen" title="Backempfehlung aus Regalfoto" allow="camera"></iframe>
+    </section>
+  </div>
+  <div id="bkSeiteBestell" hidden>
+    <section id="bkBestellInhalt"></section>
+  </div>
+</main>
+<div class="bk-meldung" id="bkMeldung" role="status" aria-live="polite"></div>
+<noscript><p class="bk-ohnejs">Diese Seite braucht JavaScript.</p></noscript>
+<!-- Strichcodes der Bestellung: dieselbe Bibliothek und Fassung wie in der heutigen App -->
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js" defer></script>
+<script type="module" src="baeckerei.js"></script>
+</body>
+</html>

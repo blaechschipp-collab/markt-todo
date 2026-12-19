@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#06172a">
+<title>Leitstand – Backempfehlung aus Regalfoto (BETA)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="baeckerei.css">
+</head>
+<!-- ÜBERNOMMEN aus der heutigen App: backshop/backshop-test.html (Aufbau, Kennungen und Texte unverändert).
+     Geändert: Gestaltung (Klassen in baeckerei.css unter body.bild), Skript ausgelagert nach baeckerei_bild.js,
+     data-akt statt onclick, Klassen statt style="", Rückweg zur Bäckerei-Seite. -->
+<body class="bild">
+<header>
+  <h1>Leitstand · Backempfehlung aus Regalfoto (BETA)</h1>
+  <div class="sub"><a href="baeckerei.html">← zur Bäckerei</a> · Ablauf: <b>1</b> Foto je Modul → <b>2</b> Fächer prüfen (grün = sicher gelesen, gelb/rot = antippen und bestätigen) → <b>3</b> Auswertung. Jede Bestätigung wird als Belegung gelernt. <b>Markt zuerst richtig wählen.</b> Antippen eines Moduls öffnet die Kamera – <b>so nah, dass das Modul den weißen Rahmen füllt</b> (sonst wird falsch gezählt).</div>
+</header>
+<main>
+  <div class="box">
+    <h2><span class="nr">1</span>Fotos</h2>
+    <label>Markt</label>
+    <div class="marktwahl">
+      <button type="button" class="marktknopf aktiv" data-markt="Steinfeld" data-akt="markt">Steinfeld</button>
+      <button type="button" class="marktknopf" data-markt="Billigheim-Ingenheim" data-akt="markt">Billigheim-Ingenheim</button>
+    </div>
+    <input type="hidden" id="markt" value="Steinfeld">
+    <div class="module abst12">
+      <div class="modul" id="m1" data-akt="kamera" data-modul="1"><b>links</b><img alt=""><div class="hint">📷 Modul 1<br>antippen</div><input type="file" id="in1" accept="image/*" data-modul="1"></div>
+      <div class="modul" id="m2" data-akt="kamera" data-modul="2"><b>Mitte</b><img alt=""><div class="hint">📷 Modul 2<br>antippen</div><input type="file" id="in2" accept="image/*" data-modul="2"></div>
+      <div class="modul" id="m3" data-akt="kamera" data-modul="3"><b>rechts</b><img alt=""><div class="hint">📷 Modul 3<br>antippen</div><input type="file" id="in3" accept="image/*" data-modul="3"></div>
+    </div>
+    <div class="abst12"><button id="los" disabled>Fächer lesen</button></div>
+    <div class="fort" id="fort"><div class="balken"><i id="fortBalken"></i></div><div class="text"><span id="fortText"></span><b id="fortProzent"></b></div></div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="box versteckt" id="schritt2">
+    <h2><span class="nr">2</span>Fächer prüfen</h2>
+    <div class="legende"><span class="lg">sicher gelesen / bestätigt</span><span class="lo">unsicher – bitte bestätigen</span><span class="lr">kein Artikel erkannt</span></div>
+    <div class="klein">Gelesen gilt: Was auf dem Schild steht, gewinnt. Weicht es von der gespeicherten Belegung ab, steht die alte Belegung orange darunter („war: …"). Steht „aus Belegung", war das Schild nicht lesbar – bitte prüfen.</div>
+    <div class="klein">Fach antippen: Artikel und Stückzahl prüfen, „Übernehmen". Grüne Fächer gelten ohne Antippen.</div>
+    <div id="raster"></div>
+    <div id="editor" class="editor versteckt"></div>
+    <div class="abst12">
+      <!-- 03.12.2026: Auswahl 4 Stunden/Ladenschluss entfaellt, die Empfehlung rechnet je Backzeit (Benedikt 03.12. 11:14) -->
+      <select id="horizont" hidden><option value="schluss">je Backzeit</option></select>
+      <div class="klein abst4">Backzeiten 8, 11 und 15 Uhr. Die Empfehlung gilt für die nächste Backzeit: Die Ware ist eine Stunde später fertig und muss bis zur nächsten Backung reichen – die Backung um 15 Uhr von 16 bis 21 Uhr. Unter 3 Stück wird nicht nachgebacken.</div>
+    </div>
+    <div class="abst12"><button id="auswerten">Auswertung</button></div>
+    <div class="status" id="status2"></div>
+  </div>
+
+  <datalist id="artikelliste"></datalist>
+  <div id="ergebnis"></div>
+</main>
+<!-- Kamera direkt in der Seite (Vorgabe Benedikt 22.09.: „beim Anklicken direkt die Kamera öffnen"; die Dateiauswahl
+     tat auf dem Kiosk-Tablet nichts). Rückkamera, höchste Auflösung, Aufnahme über Canvas. Geht die Kamera nicht auf,
+     fällt die Seite auf die Dateiauswahl zurück. -->
+<div id="kamera" class="kamera versteckt">
+  <div class="kamera-kopf"><span id="kameraTitel">Modul 1</span><button type="button" class="zweit schmal" data-akt="kameraSchliessen">Abbrechen</button></div>
+  <div class="kamera-buehne">
+    <video id="kameraVideo" autoplay playsinline muted></video>
+    <div class="rahmen" id="rahmen"><i></i><i></i><i></i><b>Modul füllt den Rahmen: Seitenkanten auf die Linien, unterste Schildzeile an die Unterkante</b></div>
+  </div>
+  <div class="kamera-fuss"><button type="button" id="kameraKnopf" data-akt="kameraAufnehmen">📷 Aufnehmen</button><div class="klein kamera-hinweis" id="kameraHinweis"></div></div>
+</div>
+<noscript><p class="bk-ohnejs">Diese Seite braucht JavaScript.</p></noscript>
+<script type="module" src="baeckerei_bild.js"></script>
+</body>
+</html>
