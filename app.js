@@ -1,7 +1,11 @@
 /* Leitstand – Oberfläche. Statische Seite ohne Build-Schritt.
-   Aufbau: Sitzung/Anmeldung · Gerüst (Leiste, Ebenenleiste) · Dashboard · Seiten (ls_seite) · Kalender · Verwaltung.
+   Aufbau: Sitzung/Anmeldung · Gerüst (Leiste, Ebenenleiste) · Dashboard · Seiten (ls_seite) · Aktuelles (aktuelles.js) · Verwaltung.
    Es wird nie HTML aus Daten zusammengesetzt (kein innerHTML) – alle Texte gehen über textContent. */
 import * as L from './logik.js';
+import * as A from './aktuelles.js';
+import * as W from './werbung.js';
+import * as AUF from './aufgaben.js';
+import * as E from './erledigt.js';
 import { SUPABASE_URL, SUPABASE_KEY, FUNKTION_BENUTZER, BAECKEREI_SEITE } from './config.js';
 
 const SUPABASE_MODUL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -438,7 +442,7 @@ async function zeichneInhalt() {
   const dashLaden = holeDash(ort).then((d) => { if (aktuell()) zeichneLeiste(); return d; });
   try {
     if (seite === 'dash') {
-      const [d, kal] = await Promise.all([dashLaden, holeKalender(ort.markt).catch((e) => ({ fehler: e }))]);
+      const [d, kal] = await Promise.all([dashLaden, holeKalender(ort).catch((e) => ({ fehler: e }))]);
       zeig(zeigeDash(d, ort, kal));
     } else if (L.HAUSNETZ.includes(seite)) {
       dashLaden.catch(() => null);
@@ -446,8 +450,28 @@ async function zeichneInhalt() {
         h('p', { class: 'leise' }, name + ' enthält vertrauliche Daten und bleibt im Hausnetz. Im Leitstand erscheint dazu vorerst nichts.')));
     } else if (seite === 'kal') {
       dashLaden.catch(() => null);
-      const liste = await holeKalender(ort.markt);
+      const liste = await holeKalender(ort);
       zeig(zeigeKalender(liste, ort));
+    } else if (seite === 'wer') {
+      /* Werbung liegt in werbung.js – Wochencheck mit Abhaken, Werbebilder der Dorfläden */
+      dashLaden.catch(() => null);
+      await W.zeige({ ...aktHelfer(), basis: SUPABASE_URL, nachAenderung: (o) => { z.dash.delete(dashKey(o)); holeDash(o).then(() => { if (aktuell()) zeichneLeiste(); }).catch(() => null); } }, ort, zeig, aktuell);
+    } else if (seite === 'auf') {
+      /* Aufgaben liegen in aufgaben.js – antippen bestätigt, mit Rücknahme, Übergabe und Kontrolle */
+      dashLaden.catch(() => null);
+      await AUF.zeigeAufgaben({ h, knopf, kopf, ruf, hinweis, ladeAnzeige, zeig: (...k) => zeig(...k), aktuell, ort, ortText: L.ortText(ort), zurueck,
+        geaendert: () => { z.dash.delete(dashKey(ort)); holeDash(ort).then(() => { if (aktuell()) zeichneLeiste(); }).catch(() => null); } });
+    } else if (E.SEITEN.includes(seite)) {
+      /* Negativer Bestand, Dispo, Bevorratung, Was auffällt liegen in erledigt.js – antippen bestätigt, mit Rücknahme.
+         Solange die Funktionen dazu in der Datenbank fehlen, bleibt die bisherige Tafel aus ls_seite stehen. */
+      dashLaden.catch(() => null);
+      try {
+        await E.zeige({ ...aktHelfer(), basis: SUPABASE_URL, nachAenderung: (o) => { z.dash.delete(dashKey(o)); holeDash(o).then(() => { if (aktuell()) zeichneLeiste(); }).catch(() => null); } }, seite, ort, zeig, aktuell);
+      } catch (e) {
+        if (e.art !== 'fehlt') throw e;
+        const d = await ruf('ls_seite', { p_seite: seite, p_markt: ort.markt, p_bereich: ort.bereich });
+        zeig(zeigeSeite(d || {}, name, ort));
+      }
     } else if (seite === 'benutzer') {
       dashLaden.catch(() => null);
       await zeigeBenutzer(zeig, aktuell);
@@ -474,10 +498,9 @@ function holeDash(ort) {
   z.dash.set(k, eintrag);
   return eintrag.versprechen;
 }
-async function holeKalender(markt) {
-  const d = await ruf('ls_kalender', { p_markt: markt || null });
-  return Array.isArray(d) ? d : (d && Array.isArray(d.eintraege) ? d.eintraege : []);
-}
+/* Aktuelles (bisher Kalender) liegt in aktuelles.js – hier nur die Übergabe der Helfer */
+const aktHelfer = () => ({ h, knopf, kopf, zurueck, geh, ruf, hinweis, ladeAnzeige, L, sb: () => sb, ich: () => z.ich });
+const holeKalender = (ort) => A.hole(aktHelfer(), ort);
 
 function zeigeDash(d, ort, kal) {
   const ebene = L.ebeneVon(ort), zeiten = Array.isArray(d.zeitraeume) ? d.zeitraeume : [];
@@ -530,7 +553,7 @@ function zeigeDash(d, ort, kal) {
     h('div', {}, h('div', { class: 'kz-name' }, k.name || ''), h('div', { class: 'kz-wert' }, k.wert || '–')),
     h('div', { class: 'kz-neben' }, h('strong', { class: 'kz-abw ' + ton(k.ton) }, k.abw || ''), k.vj || '')))));
 
-  /* Kinder zum Hineinspringen und Kalender */
+  /* Kinder zum Hineinspringen und Aktuelles */
   teile.push(h('div', { class: 'zeile' }, zeigeKinder(d, ort), zeigeKalenderFeld(kal, ort)));
   return teile;
 }
@@ -571,36 +594,9 @@ function zeigeKinder(d, ort) {
   return karte;
 }
 
-/* ---------- Kalender (Erinnerungen, kein To-do) ---------- */
-function bildVon(e) {
-  const u = String(e.bild_url || '');
-  return /^https:\/\//.test(u) ? u : '';
-}
-function zeigeKalenderFeld(kal, ort) {
-  const karte = h('section', { class: 'karte schmal' }, h('div', { class: 'karte-kopf' }, h('h2', {}, 'Kalender – demnächst'), h('div', { class: 'leise' }, 'Erinnerungen')));
-  if (kal && kal.fehler) { karte.append(h('p', { class: 'leise' }, kal.fehler.art === 'fehlt' ? 'Noch nicht angebunden.' : kal.fehler.message)); return karte; }
-  const liste = Array.isArray(kal) ? kal : [];
-  if (!liste.length) karte.append(h('p', { class: 'leise' }, 'Noch keine Einträge'));
-  for (const e of liste.slice(0, 3)) {
-    const bild = bildVon(e);
-    karte.append(h('div', { class: 'kal-kurz' }, bild ? h('img', { src: bild, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
-      h('div', {}, h('div', { class: 'kal-zeit' }, L.zeitraumText(e.von, e.bis)), h('div', {}, h('strong', {}, e.titel || '')))));
-  }
-  karte.append(h('div', {}, knopf(liste.length > 3 ? 'Alle ' + liste.length + ' Einträge ›' : 'Kalender öffnen ›', () => geh(ort, 'kal'))));
-  return karte;
-}
-function zeigeKalender(liste, ort) {
-  const teile = [kopf('Kalender', L.ortText(ort) + ' · Erinnerungen, rechtzeitig vor dem Thema', zurueck())];
-  if (!liste.length) { teile.push(h('section', { class: 'karte' }, h('h2', {}, 'Noch keine Einträge'), h('p', { class: 'leise' }, 'Hier erscheinen die Erinnerungen mit Bild, Zeitraum und Text, sobald sie eingepflegt sind.'))); return teile; }
-  teile.push(h('div', { class: 'kal-raster' }, liste.map((e) => {
-    const bild = bildVon(e);
-    return h('article', { class: 'kal' }, bild ? h('img', { src: bild, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
-      h('div', { class: 'kal-text' },
-        h('div', { class: 'kal-zeit' }, [L.zeitraumText(e.von, e.bis), !ort.markt && e.markt ? e.markt : ''].filter(Boolean).join(' · ')),
-        h('h3', {}, e.titel || ''), e.text ? h('p', {}, e.text) : null));
-  })));
-  return teile;
-}
+/* ---------- Aktuelles (Themen rund um die Ware, kein To-do) – Darstellung in aktuelles.js ---------- */
+const zeigeKalenderFeld = (kal, ort) => A.zeigeFeld(aktHelfer(), kal, ort);
+const zeigeKalender = (liste, ort) => A.zeigeSeite(aktHelfer(), liste, ort);
 
 /* ---------- Alle übrigen Seiten: eine gemeinsame Darstellung ---------- */
 function zeigeSeite(d, name, ort) {

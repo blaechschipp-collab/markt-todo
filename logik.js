@@ -151,7 +151,7 @@ export function rechtZustand(rechte, markt, bereich) {
 const NAV = {
   alle: [['dash', 'Dashboard', 'Überblick'], ['ums', 'Umsatz und Ergebnis'], ['auff', 'Was auffällt'],
     ['per', 'Personal', 'Personal und Geld'], ['bew', 'Bewerber'], ['liq', 'Liquidität'],
-    ['auf', 'Aufgaben', 'Arbeit in den Märkten'], ['neg', 'Negativer Bestand'], ['off', 'Offen und Nutzung'],
+    ['auf', 'Aufgaben', 'Arbeit in den Märkten'], ['wer', 'Werbung'], ['neg', 'Negativer Bestand'], ['off', 'Offen und Nutzung'],
     ['trend', 'Trendartikel', 'Ware'], ['best', 'Bestand'], ['bev', 'Bevorratung'], ['scan', 'Scanquote']],
   markt: [['dash', 'Dashboard', 'Überblick'], ['kenn', 'Kennzahlen'], ['span', 'Spannenanalyse'], ['auff', 'Was auffällt'],
     ['auf', 'Aufgaben', 'Heute tun'], ['neg', 'Negativer Bestand'], ['wer', 'Werbung'], ['bev', 'Bevorratung'], ['dis', 'Dispo'],
@@ -164,11 +164,10 @@ export const HAUSNETZ = ['per', 'bew', 'liq'];          /* nur im Hausnetz, hier
 export const EIGENE = ['dash', 'kal', 'benutzer', ...HAUSNETZ];   /* Seiten mit eigener Darstellung, nicht aus ls_seite */
 
 export function seitenListe(ort, struktur, rolle) {
-  const e = ebeneVon(ort), st = strukturRein(struktur);
-  /* Dorfläden haben keine Bereiche und keine Werbung */
-  const dorfladen = e === 'markt' && Object.prototype.hasOwnProperty.call(st, ort.markt) && !st[ort.markt].length;
-  const liste = NAV[e].filter((n) => !(dorfladen && n[0] === 'wer')).map((n) => ({ id: n[0], name: n[1], kopf: n[2] || '' }));
-  liste.push({ id: 'kal', name: 'Kalender', kopf: 'Kalender' });
+  const e = ebeneVon(ort);
+  /* Werbung gibt es auf jeder Ebene: Wochencheck (Vollsortimenter), Werbebilder (Dorfläden), Übersicht (Alle Märkte) */
+  const liste = NAV[e].map((n) => ({ id: n[0], name: n[1], kopf: n[2] || '' }));
+  liste.push({ id: 'kal', name: 'Aktuelles', kopf: 'Aktuelles' });
   if (rolle === 'verwaltung') liste.push({ id: 'benutzer', name: 'Benutzer', kopf: 'Verwaltung' });
   return liste;
 }
