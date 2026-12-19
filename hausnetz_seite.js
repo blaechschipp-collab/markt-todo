@@ -15,33 +15,23 @@ export const adresse = (seite) => (ZIELE[seite] ? H.BASIS + ZIELE[seite].pfad : 
 export async function zeige(u, seite, zeig, aktuell) {
   const h = u.h, ziel = ZIELE[seite];
   if (!ziel) return;
-  zeig(u.kopf(ziel.name, 'Alle Märkte · nur im Hausnetz', u.zurueck()), u.ladeAnzeige ? u.ladeAnzeige() : h('p', { class: 'leise' }, 'Wird geprüft …'));
-  H.vergessen();
-  const s = await H.status();
-  if (aktuell && !aktuell()) return;
   const url = adresse(seite);
-  if (!s.da) {
-    zeig(u.kopf(ziel.name, 'Alle Märkte · nur im Hausnetz', u.zurueck()), h('section', { class: 'karte' },
-      h('h2', {}, 'Nur im Hausnetz erreichbar'),
-      h('p', {}, ziel.name + ' bleibt im Hausnetz. Von diesem Gerät aus ist der Rechner im Hausnetz gerade nicht erreichbar.'),
-      h('p', { class: 'leise' }, 'Im Markt-WLAN oder im Büro erscheint ' + ziel.name + ' hier in derselben Seite.'),
-      h('div', { class: 'reihe' }, u.knopf('Erneut prüfen', () => zeige(u, seite, zeig, aktuell), 'knopf-gelb'))));
-    return;
-  }
+  /* Immer einbetten: Ein Rahmen braucht keine Freigabe des Hausnetz-Rechners für fremde Adressen (anders als der Statusabruf).
+     Ob die Seite geladen hat, lässt sich von hier nicht feststellen – deshalb stehen Hinweis und Knopf immer darunter. */
   zeig(u.kopf(ziel.name, 'Alle Märkte · aus dem Hausnetz', u.zurueck()),
     h('section', { class: 'karte hn-karte' },
-      h('iframe', { class: 'hn-rahmen', src: url, title: ziel.name + ' aus dem Hausnetz', referrerpolicy: 'no-referrer' }),
-      h('p', { class: 'leise' }, 'Bleibt die Fläche leer, lässt sich die Seite hier nicht einbetten: ',
-        h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, ziel.name + ' in eigenem Fenster öffnen ›'))));
+      h('div', { class: 'hn-leiste' },
+        h('span', { class: 'leise' }, 'Nur im Hausnetz erreichbar. Bleibt die Fläche leer:'),
+        h('a', { class: 'knopf knopf-gelb', href: url, target: '_blank', rel: 'noopener noreferrer' }, ziel.name + ' in eigenem Fenster öffnen ›')),
+      h('iframe', { class: 'hn-rahmen', src: url, title: ziel.name + ' aus dem Hausnetz', referrerpolicy: 'no-referrer' })));
 }
 
 /* Feld auf dem Dashboard „Alle Märkte“: nur Knöpfe zu den Seiten und ob das Hausnetz erreichbar ist – keine Zahlen, keine Namen */
 export function feld(u, ort, ich) {
   const h = u.h, sichtbar = Object.keys(ZIELE).filter((k) => ich && ich[ZIELE[k].kennzeichen] === true);
   if (!sichtbar.length) return null;
-  const lage = h('div', { class: 'leise' }, 'Hausnetz wird geprüft …');
+  const lage = h('div', { class: 'leise' }, 'nur im Hausnetz');
   const karte = h('section', { class: 'karte' }, h('div', { class: 'karte-kopf' }, h('h2', {}, 'Personal und Geld'), lage),
     h('div', { class: 'reihe' }, sichtbar.map((k) => u.knopf(ZIELE[k].name + ' ›', () => u.geh(ort, k)))));
-  H.status().then((s) => { lage.textContent = s.da ? 'Hausnetz erreichbar' : 'nur im Hausnetz erreichbar'; });
   return karte;
 }

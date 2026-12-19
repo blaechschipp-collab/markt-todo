@@ -87,10 +87,11 @@ function bild(u, e) {
   const b = bilderVon(e);
   return b.length ? u.h('img', { src: b[0], alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null;
 }
+/* Alle Bilder eines Eintrags direkt und ungekürzt nebeneinander */
 function bilderReihe(u, e) {
   const b = bilderVon(e);
-  if (b.length < 2) return null;
-  return u.h('div', { class: 'akt-bilder' }, b.map((p, i) => u.h('a', { href: p, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Bild ' + (i + 1) + ' groß öffnen' },
+  if (!b.length) return null;
+  return u.h('div', { class: 'akt-bilder akt-bilder-' + Math.min(b.length, 3) }, b.map((p, i) => u.h('a', { href: p, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Bild ' + (i + 1) + ' in voller Größe öffnen' },
     u.h('img', { src: p, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }))));
 }
 function marken(u, e, ort) {
@@ -113,12 +114,12 @@ export function zeigeFeld(u, kal, ort) {
 
 function eintragKarte(u, e, ort) {
   const h = u.h;
-  return h('article', { class: 'kal' }, bild(u, e),
+  return h('article', { class: 'kal' + (bilderVon(e).length ? ' kal-mitbild' : '') }, bilderReihe(u, e),
     h('div', { class: 'kal-text' },
       h('div', { class: 'kal-zeit' }, u.L.zeitraumText(e.von, e.bis)),
       marken(u, e, ort),
       h('h3', {}, e.titel || ''), e.text ? h('p', {}, e.text) : null,
-      e.regel ? h('p', { class: 'leise akt-regel' }, 'Wiederholung: ' + e.regel) : null, bilderReihe(u, e)));
+      e.regel ? h('p', { class: 'leise akt-regel' }, 'Wiederholung: ' + e.regel) : null));
 }
 
 /* Seite "Aktuelles". Rückmeldung und Liste der Meldungen nur mit Kennzeichen aktuelles_pflege. */

@@ -1,6 +1,6 @@
 /* Leitstand – Uploads und Einstellungen wie im Admin-Bereich von meinMarkt.
    Seite „Uploads“ (nur Rolle Verwaltung, Ebene Alle Märkte): Alles hochladen (Dateien erkennen und einsortieren), die Einzelfelder
-     je Bericht, Bäckerei (Frequenz-Excel, Ordersatz-PDF), Zurücksetzen. Die Importer selbst sind die von meinMarkt, wörtlich
+     je Bericht, Bäckerei (Frequenz-Excel, Ordersatz-PDF). Kein Zurücksetzen (Entscheidung 19.12.2026). Die Importer selbst sind die von meinMarkt, wörtlich
      übernommen (uploads_alt.js, baeckerei_upload.js). Sie bekommen hier ein nachgestelltes Dokument (Dateifelder, Meldungsfelder)
      und einen Datenbank-Zugang, der statt direkt in die Tabellen über die Tore ls_upload_lesen / ls_upload_schreiben /
      ls_upload_aufruf geht (db/74_uploads.sql). Geschrieben wird damit in dieselben Tabellen im selben Format.
@@ -146,8 +146,7 @@ export function torZugang(sb) {
 /* Die Einzelfelder des Admin-Bereichs von meinMarkt (markt-todo.html Z. 524–750): Feld- und Meldungskennung wie dort. */
 export const BERICHTE = [
   { id: 'kennzahlen', titel: 'Kennzahlen und Abschriften (Excel)', feld: 'metricsExcelFile', msg: 'metricsUploadMsg', fn: 'uploadMetricsExcel', mehrere: true, typ: 'excel', rueckfall: true,
-    text: 'EDEKA-BO-Kreuztabellen (Umsatzbericht und Abschriften) und flache Tabellen (Markt, Bereich, Kennzahl, Wert, Einheit, Datum). Überlappende Wochen werden durch die neuen Werte ersetzt, ältere bleiben stehen.', tabelle: 'metrics',
-    reset: { fn: 'clearAllMetrics', text: 'Alle Kennzahlen löschen', was: 'alle Kennzahlen und Abschriften (Tabelle metrics)' } },
+    text: 'EDEKA-BO-Kreuztabellen (Umsatzbericht und Abschriften) und flache Tabellen (Markt, Bereich, Kennzahl, Wert, Einheit, Datum). Überlappende Wochen werden durch die neuen Werte ersetzt, ältere bleiben stehen.', tabelle: 'metrics' },
   { id: 'umsatzwoche', titel: 'Umsatzbericht je Woche', feld: 'umsatzWocheFile', msg: 'umsatzWocheMsg', fn: 'uploadUmsatzWoche', mehrere: true, typ: 'excel',
     text: 'Datei Umsatz_046336000001_….xlsm, kommt montags mit der abgelaufenen Woche. Wird nur gespeichert, wenn mindestens 20 Abteilungen enthalten sind.', tabelle: 'kennzahlen' },
   { id: 'negbestand', titel: 'Null- und Negativbestände (täglich)', feld: 'negBestandFile', msg: 'negBestandMsg', fn: 'uploadNegativbestand', mehrere: true, typ: 'excel',
@@ -169,25 +168,19 @@ export const BERICHTE = [
   { id: 'wochenumsatz', titel: 'Wochenumsatz je Markt (Kreuztabelle)', feld: 'wochenumsatzFile', msg: 'wochenumsatzMsg', fn: 'uploadWochenumsatz', mehrere: false, typ: 'excel',
     text: 'Zeilen Jahr und Woche, Spalten die vier Märkte. Quelle für den Vorjahresvergleich. Die laufende Woche wird verworfen.', tabelle: 'umsatz_woche' },
   { id: 'dispo', titel: 'Dispo – PDF-Listen', feld: 'dispoPdfFiles', msg: 'dispoUploadMsg', fn: 'uploadDispoPdfs', mehrere: true, typ: 'pdf',
-    text: 'FEA-Listen, Aktionsartikel ohne Regalplatz, Distributionsanalyse nach SKZ, dazu Dashboard und WE-Prognosen als Unterlage. Die Marktnummer wird aus dem Dateinamen gelesen.', tabelle: 'dispo_items · dispo_documents',
-    reset: { fn: 'clearAllDispo', text: 'Alle Dispo-Einträge löschen', was: 'alle Dispo-Listen, alle Erledigt-Haken und alle Dispo-Unterlagen (dispo_items, dispo_documents, Ablage dispo-docs)' } },
+    text: 'FEA-Listen, Aktionsartikel ohne Regalplatz, Distributionsanalyse nach SKZ, dazu Dashboard und WE-Prognosen als Unterlage. Die Marktnummer wird aus dem Dateinamen gelesen.', tabelle: 'dispo_items · dispo_documents' },
   { id: 'werbung', titel: 'Bevorratung – Aktions-PDF (wöchentlich)', feld: 'werbungPdfFile', msg: 'werbungPdfMsg', fn: 'uploadWerbungPdf', mehrere: false, typ: 'pdf',
-    text: 'Die PDF „MeinGenuss / Finale Sofortauslieferung SAP“. Es wird nur die Kalenderwoche dieser Datei ersetzt.', tabelle: 'promo_articles',
-    reset: { fn: 'clearWerbungPdf', text: 'Werbe-Ordersatz löschen', was: 'alle Aktionsartikel aller Wochen (Tabelle promo_articles)' } },
+    text: 'Die PDF „MeinGenuss / Finale Sofortauslieferung SAP“. Es wird nur die Kalenderwoche dieser Datei ersetzt.', tabelle: 'promo_articles' },
   { id: 'bevorratung', titel: 'Bevorratung – Umsatz-Excel', feld: 'werbungUmsatzFile', msg: 'werbungUmsatzMsg', fn: 'uploadWerbungUmsatz', mehrere: false, typ: 'excel',
-    text: 'Umsatzbericht als Kreuztabelle (Markt × Menge / Menge Aktion). Gespeichert wird der Normalabsatz je Kalenderwoche.', tabelle: 'article_sales_weekly',
-    reset: { fn: 'clearWerbungUmsatz', text: 'Alle erfassten Wochen löschen', was: 'alle erfassten Wochen des Normalabsatzes (article_sales_weekly, der Altbestand Jahr 0 bleibt)' } }
+    text: 'Umsatzbericht als Kreuztabelle (Markt × Menge / Menge Aktion). Gespeichert wird der Normalabsatz je Kalenderwoche.', tabelle: 'article_sales_weekly' }
 ];
 export const BAECKEREI = [
   { id: 'frequenz', titel: 'Backshop – Frequenz-Excel', feld: 'backshopExcelFile', msg: 'backshopUploadMsg', fn: 'uploadBackshopExcel', mehrere: true, typ: 'excel',
-    text: 'Wöchentlicher Bericht „Frequenzbericht (historisch)“. Gleiche Kombination aus Markt, Artikel, Woche, Wochentag und Stunde wird überschrieben, neue Wochen kommen dazu.', tabelle: 'backshop_sales',
-    reset: { fn: 'clearAllBackshop', text: 'Alle Backshop-Daten löschen', was: 'alle Verkaufsdaten des Backshops (Tabelle backshop_sales) – die Backempfehlung rechnet danach nicht mehr' } },
+    text: 'Wöchentlicher Bericht „Frequenzbericht (historisch)“. Gleiche Kombination aus Markt, Artikel, Woche, Wochentag und Stunde wird überschrieben, neue Wochen kommen dazu.', tabelle: 'backshop_sales' },
   { id: 'ordersatz', titel: 'Backshop – Ordersatz (PDF)', feld: 'ordersatzPdfFile', msg: 'ordersatzUploadMsg', fn: 'uploadOrdersatzPdf', mehrere: false, typ: 'pdf',
-    text: 'Der „SB-bebilderte Ordersatz Lager“. Grundlage der Bestellempfehlung und der Farbzuordnung. Kommt nicht per Mail – bleibt Handarbeit.', tabelle: 'ordersatz_items · app_settings (Farbzuordnung)',
-    reset: { fn: 'clearOrdersatz', text: 'Ordersatz löschen', was: 'den gesamten Backshop-Ordersatz (Tabelle ordersatz_items) – die Bestellempfehlung rechnet danach nicht mehr' } }
+    text: 'Der „SB-bebilderte Ordersatz Lager“. Grundlage der Bestellempfehlung und der Farbzuordnung. Kommt nicht per Mail – bleibt Handarbeit.', tabelle: 'ordersatz_items · app_settings (Farbzuordnung)' }
 ];
 const ANNAHME = { excel: '.xlsx,.xls,.xlsm', pdf: '.pdf', alle: '.xlsx,.xls,.xlsm,.csv,.pdf' };
-export const LOESCHWORT = 'LÖSCHEN';
 
 /* Meldungen für die zwei Bäckerei-Importer (baeckerei_upload.js liefert Ergebnisobjekte statt Text) */
 export function textFrequenz(r) {
@@ -209,7 +202,7 @@ export function textOrdersatz(r) {
 const esc = (t) => String(t == null ? '' : t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(/\n/g, '<br>');
 
 /* Baut die Umgebung für einen Lauf: nachgestelltes Dokument, Tor-Zugang, die Importer von meinMarkt und die zwei Bäckerei-Importer.
-   t = { alt (Modul uploads_alt.js), bu (Modul baeckerei_upload.js), sb, XLSX, pdfjsLib, melde, bestaetigt } */
+   t = { alt (Modul uploads_alt.js), bu (Modul baeckerei_upload.js), sb, XLSX, pdfjsLib, melde } */
 export function werkbank(t) {
   const hinweise = [];
   const doc = papier(t.melde);
@@ -226,16 +219,8 @@ export function werkbank(t) {
     const r = await t.bu.uploadOrdersatzPdf(db, feldMsg('ordersatzPdfFile').files[0], { pdfjsLib: t.pdfjsLib, fortschritt: (x) => { msg.innerHTML = esc(x); } });
     msg.style.color = r.ok ? (r.farbFehler ? '#b45309' : '#16a34a') : '#c62828'; msg.innerHTML = esc(textOrdersatz(r)); return r;
   };
-  fenster.clearAllBackshop = async () => {
-    const r = await t.bu.clearAllBackshop(db, { bestaetigt: t.bestaetigt === true }); const msg = feldMsg('backshopUploadMsg');
-    msg.style.color = r.ok ? '#16a34a' : '#c62828'; msg.innerHTML = esc(r.ok ? 'Alle Backshop-Daten gelöscht.' : 'Fehler: ' + r.fehler); return r;
-  };
-  fenster.clearOrdersatz = async () => {
-    const r = await t.bu.clearOrdersatz(db, { bestaetigt: t.bestaetigt === true }); const msg = feldMsg('ordersatzUploadMsg');
-    msg.style.color = r.ok ? '#16a34a' : '#c62828'; msg.innerHTML = esc(r.ok ? 'Ordersatz gelöscht.' : 'Fehler: ' + r.fehler); return r;
-  };
   const alt = t.alt.altUploads({ document: doc, window: fenster, db, XLSX: t.XLSX, pdfjsLib: t.pdfjsLib, DataTransfer: DatenTraeger,
-    alert: (x) => { hinweise.push(String(x)); }, confirm: () => t.bestaetigt === true, setTimeout: (f, ms) => setTimeout(f, ms), JsBarcode: () => {} });
+    alert: (x) => { hinweise.push(String(x)); }, setTimeout: (f, ms) => setTimeout(f, ms), JsBarcode: () => {} });
   return { doc, db, fenster, alt, hinweise, rufe: (fn) => fenster[fn]() };
 }
 
@@ -277,7 +262,7 @@ async function lauf(H, b, fn, dateien, ziel, extra) {
   meldungZeigen(H, ziel, 'Die Importer werden geladen …', '');
   let w;
   try { w = await werkzeug(); } catch (e) { meldungZeigen(H, ziel, 'Fehler: ' + e.message, 'fehler'); return null; }
-  const bank = werkbank({ ...w, sb, bestaetigt: !!(extra && extra.bestaetigt),
+  const bank = werkbank({ ...w, sb,
     melde: (id, feld) => { if (id === b.msg) meldungZeigen(H, ziel, alsText(feld.innerHTML), farbTon(feld.style.color)); } });
   const feld = bank.doc.getElementById(b.feld || 'ohne');
   feld.files = Array.from(dateien || []);
@@ -327,23 +312,8 @@ function kasten(H, b, nach) {
   }, 'knopf-gelb');
   const k = h('section', { class: 'karte upl-kasten' }, h('h3', {}, b.titel), h('p', { class: 'leise' }, b.text), h('p', { class: 'leise upl-ziel' }, 'Ziel: ' + b.tabelle),
     h('label', { class: 'feld' }, h('span', {}, b.mehrere ? 'Dateien auswählen (mehrere möglich)' : 'Datei auswählen'), eingabe), zusatz, h('div', { class: 'reihe' }, taste), ziel);
-  if (b.reset) k.append(ruecksetzer(H, b, ziel, nach));
   return k;
 }
-/* Zurücksetzen wie die roten Knöpfe von meinMarkt – hier mit getipptem Bestätigungswort; die Datenbank vermerkt die Löschung vorher. */
-function ruecksetzer(H, b, ziel, nach) {
-  const { h, knopf } = H, nr = 'upl-reset-' + b.id;
-  const wort = h('input', { id: nr, type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
-  const taste = knopf('Endgültig löschen', async () => {
-    if (wort.value.trim().toUpperCase() !== LOESCHWORT) { meldungZeigen(H, ziel, 'Nichts gelöscht – bitte das Wort ' + LOESCHWORT + ' eintippen.', 'fehler'); return; }
-    taste.disabled = true;
-    try { await lauf(H, { ...b, titel: b.reset.text }, b.reset.fn, [], ziel, { bestaetigt: true }); wort.value = ''; if (nach) nach(); } finally { taste.disabled = false; }
-  }, 'upl-rot');
-  return h('details', { class: 'upl-mehr upl-reset' }, h('summary', {}, b.reset.text + ' (Zurücksetzen)'),
-    h('p', { class: 'meldung meldung-fehler' }, 'Löscht ' + b.reset.was + '. Das lässt sich nicht rückgängig machen. Es wird nur vermerkt, wer wann wie viele Zeilen gelöscht hat – der Inhalt wird nicht gesichert.'),
-    h('label', { class: 'feld' }, h('span', {}, 'Zum Bestätigen ' + LOESCHWORT + ' eintippen'), wort), h('div', { class: 'reihe' }, taste));
-}
-
 async function zeigeUploads(H, ort, zeig, aktuell) {
   const { h, knopf, kopf, zurueck, ruf } = H, ich = H.ich() || {};
   if (ich.rolle !== 'verwaltung' || ort.markt || ort.bereich) {

@@ -1,15 +1,15 @@
 /* Leitstand – Upload-Funktionen von meinMarkt, WÖRTLICH übernommen.
    ERZEUGT von berichte/uploads_pruefung/bau.mjs aus markt-todo.html (v2026.12.07-03) – nicht von Hand ändern, sondern neu erzeugen.
-   70 Anweisungen, Herkunft je Block als Kommentar (Zeilennummern der alten Datei), Liste in berichte/uploads_pruefung/herkunft.json.
+   66 Anweisungen, Herkunft je Block als Kommentar (Zeilennummern der alten Datei), Liste in berichte/uploads_pruefung/herkunft.json.
    Die Funktionen sprechen wie in meinMarkt mit `document`, `db` und den Bibliotheken – hier kommen diese aus der Umgebung u:
    ein nachgestelltes Dokument (Dateifelder und Meldungsfelder) und ein Datenbank-Zugang, der über die ls_upload-Funktionen schreibt (uploads.js).
    Die Rechte prüft die Datenbank (Rolle Verwaltung); adminUnlocked ist hier deshalb fest wahr.
    Auffrischungen der alten Reiter (fillAnalyticsMarkets, fillAnalyticsAreas, fillDispoListTypeFilter, loadDispo, renderDispo) sind leer. */
 /* eslint-disable */
 export const ALT_VERSION = "v2026.12.07-03";
-export const ALT_FUNKTIONEN = ["clearAllMetrics","uploadMetricsExcel","uploadDispoPdfs","clearAllDispo","uploadWerbungPdf","clearWerbungPdf","autoErkenne","autoSortieren","autoPruefen","autoHochladen","uploadWareneingang","uploadNegativbestand","uploadUmsatzWoche","uploadArtikelumsatz","uploadSpannenanalyse","uploadBestandsverlauf","uploadRegaldaten","uploadAktionsumsatz","uploadWochenumsatz","uploadScanquote","uploadWerbungUmsatz","clearWerbungUmsatz"];
+export const ALT_FUNKTIONEN = ["uploadMetricsExcel","uploadDispoPdfs","uploadWerbungPdf","autoErkenne","autoSortieren","autoPruefen","autoHochladen","uploadWareneingang","uploadNegativbestand","uploadUmsatzWoche","uploadArtikelumsatz","uploadSpannenanalyse","uploadBestandsverlauf","uploadRegaldaten","uploadAktionsumsatz","uploadWochenumsatz","uploadScanquote","uploadWerbungUmsatz"];
 export function altUploads(u) {
-  const { document, window, XLSX, pdfjsLib, alert, confirm, DataTransfer, setTimeout, db } = u;
+  const { document, window, XLSX, pdfjsLib, alert, DataTransfer, setTimeout, db } = u;
   const adminUnlocked = true;
   const fillAnalyticsMarkets = async () => {};
   const fillAnalyticsAreas = async () => {};
@@ -448,23 +448,6 @@ function parseEdekaBoSheet(matrix, format, year, zeitraum){
     }
   }
   return out;
-}
-/* ---- markt-todo.html Z. 3075–3090 ---- */
-async function clearAllMetrics(){
-  if(!adminUnlocked){ alert("Admin-PIN erforderlich."); return; }
-  const msg = document.getElementById("metricsUploadMsg");
-  const sure1 = confirm("Wirklich ALLE Kennzahlen aus der Datenbank löschen?\n\nDie Auswertungen sind danach leer, bis du wieder Excel-Dateien hochlädst.");
-  if(!sure1){ msg.innerHTML = "Abgebrochen. Es wurde nichts gelöscht."; return; }
-  msg.innerHTML = "Lösche alle Kennzahlen ...";
-  // Trick: gte auf ein sehr frühes Datum trifft alle Zeilen
-  const r = await db.from("metrics").delete().gte("metric_date", "1900-01-01");
-  if(r.error){
-    msg.innerHTML = "Fehler beim Löschen: " + r.error.message;
-    return;
-  }
-  msg.innerHTML = "Alle Kennzahlen wurden gelöscht. Du kannst jetzt die Excel-Dateien neu hochladen.";
-  await fillAnalyticsMarkets();
-  await fillAnalyticsAreas();
 }
 /* ---- markt-todo.html Z. 3095–3379 ---- */
 async function uploadMetricsExcel(){
@@ -1158,31 +1141,6 @@ async function uploadDispoPdfs(){
   await fillDispoListTypeFilter();
   if(document.getElementById("dispoSection").style.display !== "none") loadDispo();
 }
-/* ---- markt-todo.html Z. 5348–5371 ---- */
-async function clearAllDispo(){
-  if(!adminUnlocked){ alert("Admin-PIN erforderlich."); return; }
-  if(!confirm("Wirklich ALLE Dispo-Einträge löschen (inkl. Downloads)?\n\nDie Liste ist danach leer, bis du wieder PDFs hochlädst.")) return;
-  const msg = document.getElementById("dispoUploadMsg");
-  msg.innerHTML = "Lösche ...";
-  // 1. Dokumente aus Storage entfernen
-  try{
-    const dq = await db.from("dispo_documents").select("file_path");
-    if(dq.data && dq.data.length){
-      const paths = dq.data.map(d => d.file_path).filter(Boolean);
-      if(paths.length){
-        try{ await db.storage.from("dispo-docs").remove(paths); }catch(e){}
-      }
-      await db.from("dispo_documents").delete().gte("uploaded_at", "1900-01-01");
-    }
-  }catch(e){}
-  // 2. Items loeschen
-  const r = await db.from("dispo_items").delete().gte("upload_seq", 0);
-  if(r.error){ msg.innerHTML = "Fehler: " + r.error.message; return; }
-  msg.innerHTML = "Alle Dispo-Einträge (Listen + Downloads) wurden gelöscht.";
-  dispoState.items = [];
-  dispoState.documents = [];
-  renderDispo();
-}
 /* ---- markt-todo.html Z. 6386–6386 ---- */
 const WERBUNG_LINE_RE = /^(.+?)\s+([A-Z]{1,3})\s+(\d+)\s+([\dA-Za-z]{1,3})\s+(\d{6,12})(?:\s+\*\d{6,12}\*)?\s+(\d+[,.]?\d*)\s+(\d+[,.]?\d*)\s+(\d+[,.]?\d*)\s+(\d+[,.]?\d*)\s+(-?\d+[,.]?\d*)(.*)$/;
 /* ---- markt-todo.html Z. 6392–6392 ---- */
@@ -1437,14 +1395,6 @@ async function uploadWerbungPdf(){
     msg.style.color = "#c62828";
     msg.innerHTML = "Fehler beim Lesen: " + (e && e.message ? e.message : String(e));
   }
-}
-/* ---- markt-todo.html Z. 6648–6654 ---- */
-async function clearWerbungPdf(){
-  if(!adminUnlocked){ alert("Admin-PIN erforderlich."); return; }
-  if(!confirm("Werbe-Ordersatz komplett löschen?")) return;
-  const r = await db.from("promo_articles").delete().gte("uploaded_at", "1900-01-01");
-  if(r.error){ alert("Fehler: " + r.error.message); return; }
-  document.getElementById("werbungPdfMsg").innerHTML = "Werbe-Ordersatz gelöscht.";
 }
 /* ---- markt-todo.html Z. 6677–6695 ---- */
 const AUTO_ZIELE = {
@@ -3368,14 +3318,6 @@ async function uploadWerbungUmsatz(){
     msg.style.color="#c62828"; msg.innerHTML="Fehler: " + (e && e.message ? e.message : String(e));
   }
 }
-/* ---- markt-todo.html Z. 8816–8822 ---- */
-async function clearWerbungUmsatz(){
-  if(!adminUnlocked){ alert("Admin-PIN erforderlich."); return; }
-  if(!confirm("Alle erfassten Wochen löschen?\n\nDer übernommene Altbestand (Jahr 0) bleibt erhalten – er lässt sich nicht wiederherstellen, weil der alte Quartalsexport am SAP-Zellenlimit scheitert.")) return;
-  const r = await db.from("article_sales_weekly").delete().neq("jahr", 0);
-  if(r.error){ alert("Fehler: " + r.error.message); return; }
-  document.getElementById("werbungUmsatzMsg").innerHTML = "Alle erfassten Wochen gelöscht. Der Altbestand ist unberührt.";
-}
 /* ---- markt-todo.html Z. 8825–8827 ---- */
 function escapeHtml(s){
   return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
@@ -3459,7 +3401,7 @@ function kontrollzeile(k, was){
 /* ---- markt-todo.html Z. 9202–9202 ---- */
 const mepEur=n=>n==null?"–":Math.round(n).toLocaleString("de-DE")+" €";
   /* Die alte "Alles hochladen"-Funktion ruft ihre Ziele über window[name] auf. Ordersatz und Frequenz stellt uploads.js (baeckerei_upload.js). */
-  const alle = { clearAllMetrics, uploadMetricsExcel, uploadDispoPdfs, clearAllDispo, uploadWerbungPdf, clearWerbungPdf, autoErkenne, autoSortieren, autoPruefen, autoHochladen, uploadWareneingang, uploadNegativbestand, uploadUmsatzWoche, uploadArtikelumsatz, uploadSpannenanalyse, uploadBestandsverlauf, uploadRegaldaten, uploadAktionsumsatz, uploadWochenumsatz, uploadScanquote, uploadWerbungUmsatz, clearWerbungUmsatz };
+  const alle = { uploadMetricsExcel, uploadDispoPdfs, uploadWerbungPdf, autoErkenne, autoSortieren, autoPruefen, autoHochladen, uploadWareneingang, uploadNegativbestand, uploadUmsatzWoche, uploadArtikelumsatz, uploadSpannenanalyse, uploadBestandsverlauf, uploadRegaldaten, uploadAktionsumsatz, uploadWochenumsatz, uploadScanquote, uploadWerbungUmsatz };
   for (const k of Object.keys(alle)) if (typeof window[k] !== 'function') window[k] = alle[k];
   return { ...alle, AUTO_ZIELE, dispoState, kontrollen: () => mepKontrollen, kontrollenLeeren: () => { mepKontrollen = []; },
     intern: { KNOWN_EDEKA_MARKETS, normalizeMarketName, todayISO, formatDate, formatDateDE, berlinNowForDB, ART_PREFIX, normalizeExcelDate, cleanHeader, getExcelValue, isIgnoredMetricColumn, isProbablyNumber, findCellInMatrix, expandMergedCells, detectZeitraumFromWorkbook, detectEdekaBoFormat, thursdayOfISOWeek, inferMetricUnit, detectYearFromWorkbook, forwardFillHeaderRow, parseEdekaBoSheet, DISPO_MARKET_BY_NUMBER, DISPO_DOC_TYPE_LABEL, DISPO_DOC_TYPES, DISPO_COOLDOWN_UPLOADS, dispoParseFilename, dispoExtractText, dispoFormatDebugLines, dispoParseFEA, dispoParseAktionsartikel, dispoParseDistribution, WERBUNG_LINE_RE, WERBUNG_SKZ_TEXT, WERBUNG_TK_SECTION_KW, WERBUNG_TK_NAME_KW, WERBUNG_FRISCHE_KEYWORDS, detectSection, categoryFromSectionAndName, zahlAusZelle, isoKalenderwoche, escapeHtml, kontrolleBestandsverlauf, kontrollsumme, kontrollzeile, mepEur } };

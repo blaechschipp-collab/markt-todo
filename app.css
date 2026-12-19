@@ -529,8 +529,12 @@ button.flaeche:hover { border-color: #fff; }
 .akt-kachel img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
 .akt-kachel-text { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; font-size: 16px; }
 .akt-regel { font-size: 13px; }
-.akt-bilder { display: flex; flex-wrap: wrap; gap: 8px; }
-.akt-bilder img { display: block; width: 84px; height: 84px; object-fit: cover; border-radius: 8px; aspect-ratio: auto; }
+.akt-bilder { display: grid; gap: 4px; background: var(--karte2); }
+.akt-bilder-1 { grid-template-columns: 1fr; } .akt-bilder-2 { grid-template-columns: 1fr 1fr; } .akt-bilder-3 { grid-template-columns: 1fr 1fr 1fr; }
+.akt-bilder a { display: block; }
+.kal .akt-bilder img { display: block; width: 100%; height: 100%; max-height: 520px; aspect-ratio: auto; object-fit: contain; background: var(--grund); }
+.kal-mitbild { grid-column: span 2; }
+@media (max-width: 700px) { .kal-mitbild { grid-column: auto; } }
 
 /* Pflege und Protokoll (pflege.js) */
 .pf-block { display: flex; flex-direction: column; gap: 10px; }
@@ -587,10 +591,6 @@ button.flaeche:hover { border-color: #fff; }
 .upl-gut { color: #d8ffe8; font-weight: 600; }
 .upl-mehr > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--leise); font-weight: 600; }
 .upl-mehr[open] > summary { color: var(--text); }
-.upl-reset { border-top: 1px solid var(--linie); margin-top: 4px; }
-.upl-reset[open] { display: flex; flex-direction: column; gap: 10px; padding-bottom: 4px; }
-.knopf.upl-rot { background: #4a1f24; border-color: var(--rot); color: #ffd9d5; font-weight: 700; }
-.knopf.upl-rot:hover { background: var(--rot); color: var(--dunkel); }
 .knopf:disabled { opacity: .55; cursor: progress; }
 .upl-einzeln > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .upl-einzeln > summary::-webkit-details-marker { display: none; }
@@ -649,3 +649,6 @@ button.flaeche:hover { border-color: #fff; }
   .zl-feld, .zl-feld select { width: 100%; }
 }
 @media print { .zl-zeit, .zl-wahl, .zl-felder, .zl-klapp { display: none !important; } }
+
+.hn-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; }
+.hn-leiste .knopf { text-decoration: none; }

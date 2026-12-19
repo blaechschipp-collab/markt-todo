@@ -2,7 +2,7 @@
    Gehört hinter die Anmeldung (Verwaltung) – NICHT auf die offene Seite baeckerei.html einbinden.
 
    Herkunft: markt-todo.html – uploadBackshopExcel / parseBackshopMatrix (Frequenz-Excel),
-   uploadOrdersatzPdf / extractOrdersatzWithColors / parseOrdersatzLines (Ordersatz-PDF), clearOrdersatz, clearAllBackshop.
+   uploadOrdersatzPdf / extractOrdersatzWithColors / parseOrdersatzLines (Ordersatz-PDF). Die Zurücksetzer (clearOrdersatz, clearAllBackshop) sind bewusst nicht übernommen.
    Die Parser sind wörtlich übernommen. Die Schreibfunktionen haben denselben Ablauf wie in der heutigen App
    (gleiche Tabellen, gleiche Konfliktschlüssel, gleiche Blockgrößen); statt alert/confirm/innerHTML geben sie
    ein Ergebnisobjekt zurück und melden den Fortschritt über eine Rückruffunktion.
@@ -472,17 +472,3 @@ export async function uploadOrdersatzPdf(db, datei, opt){
   }
 }
 
-/* Löschen (Reset) – wie clearOrdersatz und clearAllBackshop der heutigen App.
-   ACHTUNG: endgültig. Die Rückfrage an den Benutzer gehört in die Oberfläche; ohne {bestaetigt: true} wird nichts gelöscht. */
-export async function clearOrdersatz(db, opt){
-  if(!opt || opt.bestaetigt !== true) return {ok: false, fehler: "Nicht bestätigt – nichts gelöscht."};
-  const r = await db.from("ordersatz_items").delete().neq("artno", "__nonexistent__");
-  if(r.error) return {ok: false, fehler: r.error.message};
-  return {ok: true};
-}
-export async function clearAllBackshop(db, opt){
-  if(!opt || opt.bestaetigt !== true) return {ok: false, fehler: "Nicht bestätigt – nichts gelöscht."};
-  const r = await db.from("backshop_sales").delete().gte("year", 1);
-  if(r.error) return {ok: false, fehler: r.error.message};
-  return {ok: true};
-}
