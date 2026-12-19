@@ -27,11 +27,26 @@ export async function zeige(u, seite, zeig, aktuell) {
   zeig(kopf(), h('section', { class: 'karte' }, h('p', { class: 'leise' }, ziel.name + ' wird aus dem Hausnetz geholt …'),
     h('p', { class: 'leise' }, 'Fragt der Browser nach dem Zugriff auf das lokale Netzwerk: bitte „Zulassen“. Das ist nur einmal nötig.')));
   let erreichbar = true;
-  try { await fetch(H.BASIS + '/verwaltung-status', { mode: 'no-cors', cache: 'no-store' }); } catch (e) { erreichbar = false; }
-  if (aktuell && !aktuell()) return;
+  /* Bis zu drei Versuche: direkt nach dem Start des Browsers oder nach der Freigabe scheitert der erste Abruf gelegentlich.
+     Der zweite Versuch nennt dem Browser das Ziel ausdrücklich als lokales Netz. Die Fehlertexte werden für die Anzeige gesammelt. */
+  const befund = [];
+  for (let versuch = 0; versuch < 3; versuch++) {
+    const wie = { mode: 'no-cors', cache: 'no-store' };
+    if (versuch === 1) wie.targetAddressSpace = 'local';
+    try { await fetch(H.BASIS + '/verwaltung-status', wie); erreichbar = true; break; }
+    catch (e) { erreichbar = false; befund.push((versuch + 1) + ': ' + String((e && e.name) || '') + ' ' + String((e && e.message) || e).slice(0, 120)); await new Promise((r) => setTimeout(r, 1500)); }
+    if (aktuell && !aktuell()) return;
+  }
+  if (!erreichbar) {
+    let frei = 'unbekannt';
+    try { frei = (await navigator.permissions.query({ name: 'local-network-access' })).state; } catch (e) { frei = 'nicht abfragbar'; }
+    befund.push('Freigabe lokales Netz: ' + frei, 'Browser: ' + ((navigator.userAgent.match(/(Chrome|Edg|Firefox)\/\d+/g) || []).join(' ') || 'unbekannt'), 'Zeit: ' + new Date().toLocaleTimeString('de-DE'));
+  }
   if (!erreichbar) {
     zeig(kopf(), h('section', { class: 'karte' }, h('h2', {}, 'Hausnetz nicht erreichbar'),
-      h('p', { class: 'leise' }, ziel.name + ' gibt es nur im Hausnetz. Bist du im Hausnetz, hat der Browser den Zugriff auf das lokale Netzwerk gesperrt: links neben der Adresse auf das Symbol klicken und „Zugriff auf lokales Netzwerk“ zulassen, dann neu laden.')));
+      h('p', { class: 'leise' }, ziel.name + ' gibt es nur im Hausnetz. Bist du im Hausnetz, hat der Browser den Zugriff auf das lokale Netzwerk gesperrt: links neben der Adresse auf das Symbol klicken und „Zugriff auf lokales Netzwerk“ zulassen.'),
+      h('p', { class: 'leise', stil: { 'font-size': '13px' } }, 'Für die Fehlersuche: ' + befund.join(' · ')),
+      h('div', { class: 'reihe' }, u.knopf('Erneut versuchen', () => zeige(u, seite, zeig, aktuell), 'knopf-gelb'))));
     return;
   }
   let schein = '';
