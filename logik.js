@@ -3,6 +3,10 @@
    Die Oberfläche ist nur Komfort – die Datenbank prüft jede Abfrage selbst (ls_darf). */
 
 export const MARKT_FOLGE = ['Billigheim-Ingenheim', 'Steinfeld', 'Freckenfeld', 'Gossersweiler-Stein'];
+/* Bereiche, die es in jedem Markt gibt, ohne dass sie in der Struktur stehen. Der Hausmeister arbeitet über alle Märkte
+   (wie in meinMarkt): Recht (markt NULL, bereich 'Hausmeister'), Sicht "Alle Märkte · Hausmeister", nur Aufgaben und Was auffällt. */
+export const UEBER = ['Hausmeister'];
+export const istUeber = (bereich) => UEBER.includes(bereich);
 
 /* ---------- Passwortrichtlinie: mindestens 7 Zeichen, ein Buchstabe, eine Zahl, ein Sonderzeichen ---------- */
 export function passwortPruefen(pw) {
@@ -74,14 +78,14 @@ export function rechteKuerzen(rechte) {
 /* Darf diese Sicht geöffnet werden? markt null = "Alle Märkte" (nur mit vollem Recht), bereich null = ganzer Markt */
 export function darfSicht(rechte, markt, bereich) {
   const m = leer(markt) ? null : markt, b = leer(bereich) ? null : bereich;
-  if (m === null && b !== null) return false;                       /* diese Sicht gibt es in der Oberfläche nicht */
+  if (m === null && b !== null && !istUeber(b)) return false;       /* diese Sicht gibt es nur für den Hausmeister */
   return rechteRein(rechte).some((r) => decktAb(r, { markt: m, bereich: b }));
 }
 export function ebeneVon(ort) {
   return ort && ort.bereich ? 'bereich' : ort && ort.markt ? 'markt' : 'alle';
 }
 export function ortText(ort) {
-  return ort && ort.bereich ? ort.markt + ' · ' + ort.bereich : (ort && ort.markt) || 'Alle Märkte';
+  return ort && ort.bereich ? (ort.markt || 'Alle Märkte') + ' · ' + ort.bereich : (ort && ort.markt) || 'Alle Märkte';
 }
 export function ortGleich(a, b) {
   return (a.markt || null) === (b.markt || null) && (a.bereich || null) === (b.bereich || null);
@@ -92,9 +96,11 @@ export function einstiege(rechte, struktur) {
   const st = strukturRein(struktur), maerkte = maerkteVon(st), r = rechteKuerzen(rechte);
   if (r.some((x) => x.markt === null && x.bereich === null)) return [{ markt: null, bereich: null }];
   const aus = [], drin = (o) => aus.some((x) => ortGleich(x, o));
+  /* Hausmeister in allen Märkten: zuerst die Sicht über alle Märkte, darunter jeder Markt einzeln */
+  for (const b of UEBER) if (r.some((x) => x.markt === null && x.bereich === b)) aus.push({ markt: null, bereich: b });
   for (const m of maerkte) {
     if (r.some((x) => x.markt === m && x.bereich === null)) { aus.push({ markt: m, bereich: null }); continue; }
-    for (const b of st[m]) {
+    for (const b of [...st[m], ...UEBER]) {
       if (r.some((x) => (x.markt === m || x.markt === null) && x.bereich === b) && !drin({ markt: m, bereich: b })) aus.push({ markt: m, bereich: b });
     }
   }
@@ -108,14 +114,17 @@ export function einstiege(rechte, struktur) {
 export function kruemel(rechte, ort) {
   const aus = [{ name: 'Alle Märkte', markt: null, bereich: null }];
   if (ort.markt) aus.push({ name: ort.markt, markt: ort.markt, bereich: null });
-  if (ort.markt && ort.bereich) aus.push({ name: ort.bereich, markt: ort.markt, bereich: ort.bereich });
+  if (ort.bereich && (ort.markt || istUeber(ort.bereich))) aus.push({ name: ort.bereich, markt: ort.markt || null, bereich: ort.bereich });
   return aus.map((k, i) => ({ ...k, erlaubt: darfSicht(rechte, k.markt, k.bereich), aktiv: i === aus.length - 1 }));
 }
 /* "weiter zu": eine Ebene tiefer, nur Erlaubtes */
 export function kinderVon(rechte, struktur, ort) {
   const st = strukturRein(struktur), e = ebeneVon(ort);
-  if (e === 'alle') return maerkteVon(st).filter((m) => darfSicht(rechte, m, null)).map((m) => ({ name: m, markt: m, bereich: null }));
-  if (e === 'markt') return (st[ort.markt] || []).filter((b) => darfSicht(rechte, ort.markt, b)).map((b) => ({ name: b, markt: ort.markt, bereich: b }));
+  if (e === 'alle') return [...maerkteVon(st).filter((m) => darfSicht(rechte, m, null)).map((m) => ({ name: m, markt: m, bereich: null })),
+    ...UEBER.filter((b) => darfSicht(rechte, null, b)).map((b) => ({ name: b + ' (alle Märkte)', markt: null, bereich: b }))];
+  if (e === 'markt') return [...(st[ort.markt] || []), ...UEBER].filter((b) => darfSicht(rechte, ort.markt, b)).map((b) => ({ name: b, markt: ort.markt, bereich: b }));
+  /* Hausmeister über alle Märkte: weiter zu einem einzelnen Markt */
+  if (!ort.markt && istUeber(ort.bereich)) return maerkteVon(st).filter((m) => darfSicht(rechte, m, ort.bereich)).map((m) => ({ name: m, markt: m, bereich: ort.bereich }));
   return [];
 }
 /* Klartext für die Verwaltung: "sieht: Bäckerei in allen Märkten" */
@@ -160,19 +169,47 @@ const NAV = {
     ['auf', 'Aufgaben', 'Heute tun'], ['neg', 'Negativer Bestand'], ['wer', 'Werbung'], ['bev', 'Bevorratung'], ['dis', 'Dispo'],
     ['tf', 'Top und Flop', 'Ware'], ['best', 'Bestand']]
 };
-export const HAUSNETZ = ['per', 'bew', 'liq'];          /* nur im Hausnetz, hier nur ein Hinweis */
-export const EIGENE = ['dash', 'kal', 'benutzer', ...HAUSNETZ];   /* Seiten mit eigener Darstellung, nicht aus ls_seite */
+export const HAUSNETZ = [];                             /* nichts mehr nur im Hausnetz: Personal (personal.js), Bewerber (bewerber.js) und Liquidität (liquiditaet.js) sind angebunden */
+export const EIGENE = ['dash', 'kal', 'benutzer', 'per', 'bew', 'liq', ...HAUSNETZ];   /* Seiten mit eigener Darstellung, nicht aus ls_seite */
+/* Vertrauliche Seiten: erscheinen nur mit dem Kennzeichen aus ls_ich() (die Datenbank prüft zusätzlich ls_darf_vertraulich).
+   EIN Mechanismus für alle drei – weitere vertrauliche Seiten hier eintragen, nicht an anderer Stelle filtern. */
+export const VERTRAULICH = { per: 'sieht_personal', bew: 'sieht_bewerber', liq: 'sieht_liquiditaet' };
+export function seiteErlaubt(id, ich) {
+  const k = VERTRAULICH[id];
+  return !k || !!(ich && ich[k] === true);
+}
 
-export function seitenListe(ort, struktur, rolle) {
+/* ich = Antwort von ls_ich(). Fehlt der Parameter ganz (alte Aufrufe, Tests), wird nicht nach Kennzeichen gefiltert. */
+export function seitenListe(ort, struktur, rolle, ich) {
   const e = ebeneVon(ort);
+  /* Hausmeister wie in meinMarkt: nur Aufgaben und Was auffällt */
+  if (ort && istUeber(ort.bereich)) return [{ id: 'auf', name: 'Aufgaben', kopf: ort.bereich }, { id: 'auff', name: 'Was auffällt', kopf: '' }];
   /* Werbung gibt es auf jeder Ebene: Wochencheck (Vollsortimenter), Werbebilder (Dorfläden), Übersicht (Alle Märkte) */
   const liste = NAV[e].map((n) => ({ id: n[0], name: n[1], kopf: n[2] || '' }));
-  liste.push({ id: 'kal', name: 'Aktuelles', kopf: 'Aktuelles' });
+  liste.splice(1, 0, { id: 'kal', name: 'Aktuelles', kopf: '' });   /* direkt unter dem Dashboard */
   if (rolle === 'verwaltung') liste.push({ id: 'benutzer', name: 'Benutzer', kopf: 'Verwaltung' });
-  return liste;
+  /* Protokoll der Rücknahmen und Löschungen: nur Rolle Verwaltung (die Datenbank prüft ls_ist_verwaltung) */
+  if (ich && ich.rolle === 'verwaltung') liste.push({ id: 'prot', name: 'Protokoll', kopf: rolle === 'verwaltung' ? '' : 'Verwaltung' });
+  /* Uploads und Einstellungen (uploads.js): Uploads nur Rolle Verwaltung auf „Alle Märkte“; Einstellungen (Bevorratung, Frische,
+     Dispo-Cooldown) für alle mit Recht auf den ganzen Markt. Die Datenbank prüft selbst (ls_ist_verwaltung, ls_darf(markt, null)). */
+  if (ich && e === 'alle' && ich.rolle === 'verwaltung') liste.push({ id: 'upl', name: 'Uploads', kopf: '' });
+  if (ich && e !== 'bereich' && darfSicht(ich.rechte, ort && ort.markt, null)) liste.push({ id: 'einst', name: 'Einstellungen', kopf: ich.rolle === 'verwaltung' ? '' : 'Markt' });
+  if (ich === undefined) return liste;
+  /* Fällt der erste Punkt einer Gruppe weg, wandert der Gruppenkopf zum nächsten sichtbaren Punkt derselben Gruppe */
+  const aus = []; let kopfOffen = '';
+  for (const n of liste) {
+    if (n.kopf) kopfOffen = n.kopf;
+    if (!seiteErlaubt(n.id, ich)) continue;
+    aus.push({ ...n, kopf: kopfOffen }); kopfOffen = '';
+  }
+  return aus;
 }
-export function seiteGueltig(id, ort, struktur, rolle) {
-  return seitenListe(ort, struktur, rolle).some((n) => n.id === id);
+/* Erste Seite einer Sicht: Dashboard, beim Hausmeister die Aufgaben */
+export function startSeite(ort) {
+  return ort && istUeber(ort.bereich) ? 'auf' : 'dash';
+}
+export function seiteGueltig(id, ort, struktur, rolle, ich) {
+  return seitenListe(ort, struktur, rolle, ich).some((n) => n.id === id);
 }
 
 /* ---------- Zellen-Kennzeichen: ! rot, + grün, ~ gelb, # hervorgehoben ---------- */
@@ -241,7 +278,7 @@ export function hashBauen(ort, seite) {
   const p = new URLSearchParams();
   p.set('s', seite || 'dash');
   if (ort && ort.markt) p.set('m', ort.markt);
-  if (ort && ort.markt && ort.bereich) p.set('b', ort.bereich);
+  if (ort && ort.bereich && (ort.markt || istUeber(ort.bereich))) p.set('b', ort.bereich);
   return '#' + p.toString();
 }
 export function linkBauen(basis, art, linkHash) {
@@ -259,7 +296,20 @@ export function fehlerArt(f) {
   if (text.includes('failed to fetch') || text.includes('networkerror') || text.includes('load failed') || text.includes('failed to send')) return 'netz';
   return 'fehler';
 }
+/* Fachliche Meldung der Datenbank (raise exception mit 22023, P0002 oder 23505), z. B. "Die Aufgabe gilt an diesem Tag nicht".
+   Diese Texte sind für den Benutzer geschrieben und werden gezeigt. Technische Meldungen von Postgres selbst nicht. */
+const FACH_CODES = ['22023', 'P0002', '23505'];
+export function fehlerFachlich(f) {
+  if (!f || !FACH_CODES.includes(String(f.code || ''))) return '';
+  const t = String(f.message || '').trim();
+  if (!t || t.length > 300) return '';
+  if (/^(duplicate key|invalid |null value|new row |query returned|column |relation |function |operator |syntax |value too long|cannot |could not )/i.test(t)) return '';
+  return /[.!?…]$/.test(t) ? t : t + '.';
+}
 export function fehlerText(f) {
+  const fach = fehlerArt(f) === 'fehler' ? fehlerFachlich(f) : '';
+  if (fach) return fach;
+  if (f && String(f.code || '') === '23505') return 'Diesen Eintrag gibt es schon.';
   switch (fehlerArt(f)) {
     case 'zugriff': return 'Kein Zugriff auf diese Ansicht.';
     case 'fehlt': return 'Noch nicht angebunden – diese Daten folgen.';

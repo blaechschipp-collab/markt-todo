@@ -4,6 +4,8 @@
    Geschrieben wird in dieselben Tabellen wie die heutige App (tasks, task_logs) – beide zeigen denselben Stand.
    Es wird nie HTML aus Daten zusammengesetzt – alle Texte gehen über textContent. */
 
+import { zeigePflege } from './pflege.js';
+
 const MARKT_FOLGE = ['Billigheim-Ingenheim', 'Steinfeld', 'Freckenfeld', 'Gossersweiler-Stein'];
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const TAGE = [['gestern', 'Gestern', -1], ['heute', 'Heute', 0], ['morgen', 'Morgen', 1]];
@@ -73,13 +75,15 @@ export function prioKlasse(p) {
 export async function zeigeAufgaben(um) {
   const { h, knopf, kopf, ruf, hinweis, ladeAnzeige, zeig, aktuell, ort, ortText, zurueck } = um;
   const mitMarkt = !ort.markt;
+  const hausmeister = ort.bereich === 'Hausmeister';           /* Monatsaufgaben: kein Tageswechsel, Info für den Monat statt Übergabe */
+  const pflegeMaerkte = Array.isArray(um.pflegeMaerkte) ? um.pflegeMaerkte : [];      /* Märkte mit Recht auf den ganzen Markt */
   let d = null, offenLaufend = new Set(), meldeUhr = null;
 
   const melden = () => {       /* Zähler in der Leiste nachziehen – gebündelt, nicht bei jedem Tippen */
     if (!um.geaendert) return;
     clearTimeout(meldeUhr); meldeUhr = setTimeout(() => { if (aktuell()) um.geaendert(); }, 2500);
   };
-  const tagIso = () => { const t = TAGE.find((x) => x[0] === merk.tag) || TAGE[1]; return t[2] === 0 ? null : tagPlus(d && d.heute ? d.heute : heuteBerlin(), t[2]); };
+  const tagIso = () => { const t = TAGE.find((x) => x[0] === merk.tag) || TAGE[1]; return t[2] === 0 || hausmeister ? null : tagPlus(d && d.heute ? d.heute : heuteBerlin(), t[2]); };
 
   async function laden(still) {
     if (!still) zeig(kopf('Aufgaben', ortText, zurueck()), ladeAnzeige('Aufgaben werden geladen …'));
@@ -119,7 +123,7 @@ export async function zeigeAufgaben(um) {
       danach(r); melden();
     } catch (e) {
       if (e.art === 'sitzung') return;
-      hinweis(e.art === 'zugriff' ? 'Für diese Aufgabe haben Sie kein Recht.' : 'Das wurde nicht gespeichert. Die Liste wird neu geladen.');
+      hinweis(e.art === 'zugriff' ? 'Für diese Aufgabe haben Sie kein Recht.' : 'Nicht gespeichert: ' + e.message + ' Die Liste wird neu geladen.');
       offenLaufend.delete(k); if (aktuell()) await neu(true); return;
     }
     offenLaufend.delete(k); zeichne(k);
@@ -160,7 +164,29 @@ export async function zeigeAufgaben(um) {
       unter ? h('p', { class: 'leise' }, unter) : null,
       h('ul', { class: 'auf-liste' }, g.aufgaben.map(zeileVon)));
   }
+  function infoKarte() {          /* Hausmeister: Info für den laufenden Monat, bei "Alle Märkte" eine je Markt (wie in meinMarkt) */
+    const feld = h('textarea', { id: 'auf-hm-info', rows: '3', maxlength: '500', placeholder: 'Info für den Hausmeister eingeben …' });
+    const meldung = h('p', { class: 'leise', role: 'status' }, '');
+    const taste = knopf('Info für diesen Monat speichern', async () => {
+      const text = feld.value.trim();
+      if (!text) { meldung.className = 'meldung meldung-fehler'; meldung.textContent = 'Bitte zuerst eine Info eingeben.'; feld.focus(); return; }
+      taste.disabled = true;
+      try {
+        const r = await ruf('ls_aufgabe_hm_info', { p_markt: ort.markt, p_text: text }) || {};
+        feld.value = ''; hinweis('Info für ' + monatText(r.von || d.heute) + ' gespeichert' + (Number(r.angelegt) > 1 ? ' – für ' + r.angelegt + ' Märkte.' : '.'));
+        melden(); neu(true); return;
+      } catch (e) {
+        if (e.art === 'sitzung') return;
+        meldung.className = 'meldung meldung-fehler'; meldung.textContent = e.art === 'zugriff' ? 'Dafür haben Sie kein Recht.' : e.art === 'fehlt' ? 'Die Info für den Hausmeister ist noch nicht freigeschaltet.' : e.message;
+      }
+      taste.disabled = false;
+    }, 'knopf-gelb');
+    return h('section', { class: 'karte' }, h('h2', {}, 'Info für den Hausmeister'),
+      h('p', { class: 'leise' }, 'Die Info steht den ganzen Monat ' + monatText(d.heute) + (ort.markt ? ' in ' + ort.markt : ' in jedem Markt') + ' bei den Hausmeister-Aufgaben und kann dort bestätigt werden.'),
+      h('label', { class: 'feld' }, h('span', {}, 'Info'), feld), h('div', { class: 'reihe' }, taste), meldung);
+  }
   function uebergabeKarte() {
+    if (hausmeister) return infoKarte();
     if (!ort.markt) return null;
     const feld = h('textarea', { id: 'auf-uebergabe', rows: '3', maxlength: '500', placeholder: 'Info für morgen eingeben …' });
     const meldung = h('p', { class: 'leise', role: 'status' }, '');
@@ -175,7 +201,7 @@ export async function zeigeAufgaben(um) {
         if (merk.tag === 'morgen') neu(true);
       } catch (e) {
         if (e.art === 'sitzung') return;
-        meldung.className = 'meldung meldung-fehler'; meldung.textContent = e.art === 'zugriff' ? 'Dafür haben Sie kein Recht.' : 'Die Info wurde nicht gespeichert. Bitte erneut versuchen.';
+        meldung.className = 'meldung meldung-fehler'; meldung.textContent = e.art === 'zugriff' ? 'Dafür haben Sie kein Recht.' : 'Die Info wurde nicht gespeichert. ' + e.message;
       }
       taste.disabled = false;
     }, 'knopf-gelb');
@@ -187,14 +213,19 @@ export async function zeigeAufgaben(um) {
   function zeichne(fokusSchluessel) {
     if (!aktuell() || !d) return;
     if (merk.ansicht === 'kontrolle' && d.kontrolle) { zeichneKontrolle(); return; }
+    if (merk.ansicht === 'pflege' && pflegeMaerkte.length) {      /* Aufgabenpflege liegt in pflege.js – nur mit Recht auf den ganzen Markt */
+      zeigePflege(um, { markt: ort.markt, maerkte: pflegeMaerkte, zurueck: () => knopf('‹ Aufgaben', () => { merk.ansicht = 'liste'; neu(); }) });
+      return;
+    }
     const z = zaehlen(d.aufgaben), sicht = filtern(d.aufgaben, merk.filter), gr = gruppen(sicht, mitMarkt);
     const anteil = z.gesamt ? Math.round(100 * (z.gesamt - z.offen) / z.gesamt) : 0;
     const zahl = (id) => id === 'offen' ? z.offen + z.uebertrag : id === 'erledigt' ? z.erledigt : d.aufgaben.length;
     const teile = [
       kopf('Aufgaben', ortText + ' · ' + (d.wochentag || '') + ', ' + datumText(d.tag), zurueck(),
+        pflegeMaerkte.length ? knopf('Pflege', () => { merk.ansicht = 'pflege'; zeichne(); }) : null,
         d.kontrolle ? knopf('Kontrolle', () => { merk.ansicht = 'kontrolle'; zeichne(); }) : null, knopf('Aktualisieren', () => neu(true))),
       h('section', { class: 'karte auf-steuer' },
-        h('div', { class: 'reihe' }, umschalter(TAGE, merk.tag, (id) => { merk.tag = id; neu(true); }, 'Tag'),
+        h('div', { class: 'reihe' }, hausmeister ? null : umschalter(TAGE, merk.tag, (id) => { merk.tag = id; neu(true); }, 'Tag'),
           umschalter(FILTER, merk.filter, (id) => { merk.filter = id; zeichne(); }, 'Anzeige', zahl)),
         h('div', { class: 'auf-fortschritt' },
           h('div', { class: 'auf-gross' }, h('span', { class: 'auf-gross-zahl ' + (z.offen ? 'ton-r' : 'ton-g') }, String(z.offen)), h('span', {}, ' von ' + z.gesamt + ' offen' + (z.uebertrag ? ' · dazu ' + z.uebertrag + ' Übertrag' : ''))),
@@ -220,7 +251,7 @@ export async function zeigeAufgaben(um) {
   async function kontrolleLaden() {
     konLaedt = true; konFehler = ''; zeichneKontrolle();
     try { kon = await ruf('ls_aufgaben_kontrolle', { p_markt: ort.markt, p_bereich: ort.bereich, p_von: merk.von, p_bis: merk.bis, p_status: merk.status }) || {}; }
-    catch (e) { if (e.art === 'sitzung') return; kon = null; konFehler = e.art === 'zugriff' ? 'Kein Zugriff auf die Kontrolle.' : 'Bitte einen Zeitraum von höchstens 31 Tagen bis heute wählen.'; }
+    catch (e) { if (e.art === 'sitzung') return; kon = null; konFehler = e.art === 'zugriff' ? 'Kein Zugriff auf die Kontrolle.' : e.message; }
     konLaedt = false; zeichneKontrolle();
   }
   function zeichneKontrolle() {

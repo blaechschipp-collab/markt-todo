@@ -13,14 +13,13 @@ import * as cfg from "./config.js";
 // in backshop_fach gelernt (bestaetigt schlaegt kuenftig die Lesung).
 // ---------------------------------------------------------------------------
 const SB_URL = cfg.SUPABASE_URL;
-const SB_KEY = cfg.SUPABASE_KEY;
-// LEITSTAND: Tabellen, Speicher und RPC laufen mit dem Schlüssel aus config.js (H).
-// Die Edge Function "backempfehlung" hat verify_jwt = true und nimmt deshalb nur ein JWT an. Der Schlüssel aus
-// config.js (sb_publishable_...) ist kein JWT. Für die Funktion gilt daher der bisherige öffentliche anon-Schlüssel
-// (derselbe wie in backshop-test.html), solange config.js kein SUPABASE_ANON_JWT liefert.
-const FN_KEY = cfg.SUPABASE_ANON_JWT || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleGNqZnl4dWpkeG53ZmNmZGltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzczMjc1NTIsImV4cCI6MjA5MjkwMzU1Mn0.EDMxLbiloqCAKRJA-gLUOiQiZmpagl1OeOpFjJtT5us";
+// LEITSTAND: Die Seite ist ohne Anmeldung offen und ruft Supabase genauso auf wie backshop-test.html in meinMarkt:
+// ALLE Wege (Tabellen, Speicher, RPC, Edge Function "backempfehlung" mit verify_jwt = true) mit dem öffentlichen
+// anon-Schlüssel in JWT-Form als Authorization und apikey. Der Schlüssel steht nur noch in config.js (SUPABASE_ANON_JWT),
+// kein Rückfall im Quelltext. Fehlt er, meldet die Seite das beim ersten Aufruf der Funktion (401) – nichts wird umgangen.
+const SB_KEY = cfg.SUPABASE_ANON_JWT || cfg.SUPABASE_KEY;
 const H = { "Authorization": "Bearer " + SB_KEY, "apikey": SB_KEY };
-const FN_H = { "Authorization": "Bearer " + FN_KEY, "apikey": FN_KEY };
+const FN_H = H;
 const VON = "Leitstand";   // Vermerk in backshop_foto / backshop_fach (vorher "Testseite")
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

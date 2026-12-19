@@ -6,6 +6,10 @@ import * as A from './aktuelles.js';
 import * as W from './werbung.js';
 import * as AUF from './aufgaben.js';
 import * as E from './erledigt.js';
+import * as PF from './pflege.js';
+import * as HN from './hausnetz_seite.js';
+import * as U from './uploads.js';
+import * as ZL from './zahlen.js';
 import { SUPABASE_URL, SUPABASE_KEY, FUNKTION_BENUTZER, BAECKEREI_SEITE } from './config.js';
 
 const SUPABASE_MODUL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -314,25 +318,25 @@ async function abmelden(meldung) {
 
 /* ---------- Ort und Seite ---------- */
 function ortBekannt(ort) {
-  if (!ort.markt) return !ort.bereich;
+  if (!ort.markt) return !ort.bereich || L.istUeber(ort.bereich);      /* "Alle Märkte · Hausmeister" */
   const inStruktur = Object.prototype.hasOwnProperty.call(z.struktur, ort.markt), inRechten = z.rechte.some((r) => r.markt === ort.markt);
   if (!inStruktur && !inRechten) return false;
-  return !ort.bereich || (z.struktur[ort.markt] || []).includes(ort.bereich) || z.rechte.some((r) => r.bereich === ort.bereich);
+  return !ort.bereich || L.istUeber(ort.bereich) || (z.struktur[ort.markt] || []).includes(ort.bereich) || z.rechte.some((r) => r.bereich === ort.bereich);
 }
 function beiHash() {
   const ziel = L.hashLesen(location.hash);
   if (ziel.art !== 'ort') { location.reload(); return; }
   if (!z.ich || !z.teile) return;
-  let ort = { markt: ziel.markt, bereich: ziel.markt ? ziel.bereich : null };
+  let ort = { markt: ziel.markt, bereich: ziel.markt || L.istUeber(ziel.bereich) ? ziel.bereich : null };
   if (!ziel.da || !ortBekannt(ort) || !L.darfSicht(z.rechte, ort.markt, ort.bereich)) ort = z.einstiege[0];
   z.ort = { markt: ort.markt || null, bereich: ort.bereich || null };
-  z.seite = L.seiteGueltig(ziel.seite, z.ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne') ? ziel.seite : 'dash';
+  z.seite = L.seiteGueltig(ziel.seite, z.ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne', z.ich) ? ziel.seite : L.startSeite(z.ort);
   zeichne();
 }
 function geh(ort, seite) {
   const zielOrt = ort || z.ort;
   if (!L.darfSicht(z.rechte, zielOrt.markt, zielOrt.bereich)) return;
-  const s = L.seiteGueltig(seite || z.seite, zielOrt, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne') ? (seite || z.seite) : 'dash';
+  const s = L.seiteGueltig(seite || z.seite, zielOrt, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne', z.ich) ? (seite || z.seite) : L.startSeite(zielOrt);
   const neu = L.hashBauen(zielOrt, s);
   z.menue = false;
   if (location.hash === neu) beiHash(); else location.hash = neu;
@@ -361,7 +365,7 @@ function zeichne() {
 }
 
 function zeichneLeiste() {
-  const t = z.teile, liste = L.seitenListe(z.ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne'), d = z.dash.get(dashKey(z.ort)), zaehler = (d && d.daten && d.daten.zaehler) || {};
+  const t = z.teile, liste = L.seitenListe(z.ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne', z.ich), d = z.dash.get(dashKey(z.ort)), zaehler = (d && d.daten && d.daten.zaehler) || {};
   t.leiste.classList.toggle('offen', z.menue); t.schleier.classList.toggle('offen', z.menue);
   t.menueKnopf.setAttribute('aria-expanded', String(z.menue));
   t.mobilOrt.textContent = L.ortText(z.ort);
@@ -420,7 +424,7 @@ function kopf(titel, unter, ...rechts) {
   return h('header', { class: 'kopf' }, h('div', { class: 'kopf-text' }, h1, h('div', { class: 'leise' }, unter || '')), rechts);
 }
 const unterZeile = (d) => [d.unter, d.stand && !String(d.unter || '').includes(String(d.stand)) ? 'Stand ' + d.stand : ''].filter(Boolean).join(' · ');
-const zurueck = () => knopf('‹ Dashboard', () => geh(z.ort, 'dash'));
+const zurueck = () => L.startSeite(z.ort) === 'dash' ? knopf('‹ Dashboard', () => geh(z.ort, 'dash')) : null;      /* der Hausmeister hat kein Dashboard */
 const neuLaden = () => knopf('Aktualisieren', () => { z.dash.clear(); zeichne(); });
 
 function fehlerKarte(e, titel) {
@@ -432,7 +436,7 @@ function fehlerKarte(e, titel) {
 
 async function zeichneInhalt() {
   const lauf = ++z.lauf, t = z.teile, ort = { ...z.ort }, seite = z.seite;
-  const name = (L.seitenListe(ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne').find((n) => n.id === seite) || {}).name || 'Leitstand';
+  const name = (L.seitenListe(ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne', z.ich).find((n) => n.id === seite) || {}).name || 'Leitstand';
   const aktuell = () => lauf === z.lauf && !!z.ich;
   const zeig = (...k) => { if (aktuell()) setze(t.inhalt, k); return aktuell(); };
   /* Nach einem Seitenwechsel steht der Fokus im Leeren (die Leiste wurde neu gezeichnet) – dann auf die Überschrift setzen */
@@ -444,6 +448,10 @@ async function zeichneInhalt() {
     if (seite === 'dash') {
       const [d, kal] = await Promise.all([dashLaden, holeKalender(ort).catch((e) => ({ fehler: e }))]);
       zeig(zeigeDash(d, ort, kal));
+    } else if (seite === 'bew' || seite === 'liq' || seite === 'per') {
+      /* Personal, Bewerber, Liquidität bleiben im Hausnetz (Benedikt 19.12.2026): eingebettet aus dem Hausnetz, nichts aus der Datenbank */
+      dashLaden.catch(() => null);
+      await HN.zeige(aktHelfer(), seite, zeig, aktuell);
     } else if (L.HAUSNETZ.includes(seite)) {
       dashLaden.catch(() => null);
       zeig(kopf(name, 'Alle Märkte', zurueck()), h('section', { class: 'karte' }, h('h2', {}, 'Nur im Hausnetz – wird später angebunden'),
@@ -460,6 +468,7 @@ async function zeichneInhalt() {
       /* Aufgaben liegen in aufgaben.js – antippen bestätigt, mit Rücknahme, Übergabe und Kontrolle */
       dashLaden.catch(() => null);
       await AUF.zeigeAufgaben({ h, knopf, kopf, ruf, hinweis, ladeAnzeige, zeig: (...k) => zeig(...k), aktuell, ort, ortText: L.ortText(ort), zurueck,
+        pflegeMaerkte: L.maerkteVon(z.struktur).filter((m) => L.darfSicht(z.rechte, m, null) && (!ort.markt || m === ort.markt)),
         geaendert: () => { z.dash.delete(dashKey(ort)); holeDash(ort).then(() => { if (aktuell()) zeichneLeiste(); }).catch(() => null); } });
     } else if (E.SEITEN.includes(seite)) {
       /* Negativer Bestand, Dispo, Bevorratung, Was auffällt liegen in erledigt.js – antippen bestätigt, mit Rücknahme.
@@ -475,6 +484,18 @@ async function zeichneInhalt() {
     } else if (seite === 'benutzer') {
       dashLaden.catch(() => null);
       await zeigeBenutzer(zeig, aktuell);
+    } else if (U.SEITEN.includes(seite)) {
+      /* Uploads (Verwaltung) und Einstellungen (Bevorratung, Frische, Dispo-Cooldown, Farbzuordnung) liegen in uploads.js */
+      dashLaden.catch(() => null);
+      await U.zeige({ ...aktHelfer(), basis: SUPABASE_URL }, seite, ort, zeig, aktuell);
+    } else if (seite === 'prot') {
+      /* Protokoll der Rücknahmen und Löschungen liegt in pflege.js – nur Rolle Verwaltung */
+      dashLaden.catch(() => null);
+      await PF.zeigeProtokoll({ h, knopf, kopf, ruf, ladeAnzeige, zeig: (...k) => zeig(...k), aktuell, zurueck });
+    } else if (ZL.SEITEN.includes(seite)) {
+      /* Zahlenseiten mit Zeitraumwahl, Top/Flop-Filtern, Verlaufskurven und Wochenmuster liegen in zahlen.js (Rückfall auf ls_seite dort) */
+      dashLaden.catch(() => null);
+      await ZL.zeige({ ...aktHelfer(), zeigeSeite, fehlerKarte, name }, seite, ort, zeig, aktuell);
     } else {
       dashLaden.catch(() => null);
       const d = await ruf('ls_seite', { p_seite: seite, p_markt: ort.markt, p_bereich: ort.bereich });
@@ -490,6 +511,7 @@ async function zeichneInhalt() {
 /* ---------- Dashboard ---------- */
 const dashKey = (ort) => JSON.stringify([ort.markt || null, ort.bereich || null]);
 function holeDash(ort) {
+  if (L.istUeber(ort.bereich)) return Promise.resolve({});      /* Hausmeister: kein Dashboard, keine Zähler */
   const k = dashKey(ort), da = z.dash.get(k);
   if (da && Date.now() - da.zeit < CACHE_MS) return da.versprechen;
   const eintrag = { zeit: Date.now(), daten: null, versprechen: null };
@@ -539,13 +561,15 @@ function zeigeDash(d, ort, kal) {
   const gelb = h('section', { class: 'karte schmal gelb-kasten' }, h('h2', {}, ebene === 'alle' ? 'Braucht eine Entscheidung' : 'Heute zu erledigen'));
   if (!zutun.length) gelb.append(h('p', { class: 'gelb-leer' }, 'Im Moment ist nichts offen.'));
   for (const a of zutun) {
-    const erreichbar = a.seite && L.seiteGueltig(a.seite, ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne');
+    const erreichbar = a.seite && L.seiteGueltig(a.seite, ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne', z.ich);
     gelb.append(h(erreichbar ? 'button' : 'div', { type: erreichbar ? 'button' : null, class: 'zutun', onclick: erreichbar ? () => geh(ort, a.seite) : null },
       h('span', { class: 'zutun-zahl' }, a.zahl == null ? '' : String(a.zahl)),
       h('span', { class: 'zutun-text' }, h('span', { class: 'zutun-titel' }, a.titel || ''), a.text || ''),
       erreichbar ? h('span', { class: 'zutun-pfeil', 'aria-hidden': 'true' }, '›') : null));
   }
   teile.push(h('div', { class: 'zeile' }, gross, gelb));
+  /* Aktuelles steht direkt unter der ersten Zeile */
+  teile.push(zeigeKalenderFeld(kal, ort));
 
   /* Kennzahl-Karten */
   const kz = (p && Array.isArray(p.kz)) ? p.kz : [];
@@ -553,8 +577,12 @@ function zeigeDash(d, ort, kal) {
     h('div', {}, h('div', { class: 'kz-name' }, k.name || ''), h('div', { class: 'kz-wert' }, k.wert || '–')),
     h('div', { class: 'kz-neben' }, h('strong', { class: 'kz-abw ' + ton(k.ton) }, k.abw || ''), k.vj || '')))));
 
+  /* Vertrauliches (nur „Alle Märkte“ und nur mit Kennzeichen): je ein Feld mit Anzahlen, ohne Namen – füllt sich nach dem Laden */
+  if (ebene === 'alle') { const hnFeld = HN.feld(aktHelfer(), ort, z.ich); if (hnFeld) teile.push(hnFeld); }
+
   /* Kinder zum Hineinspringen und Aktuelles */
-  teile.push(h('div', { class: 'zeile' }, zeigeKinder(d, ort), zeigeKalenderFeld(kal, ort)));
+  teile.push(h('div', { class: 'zeile' }, zeigeKinder(d, ort)));
+  /* Personal: Feld nur auf „Alle Märkte“ und nur mit Kennzeichen – Quoten und Anzahlen, keine Namen (personal.js) */
   return teile;
 }
 
@@ -721,9 +749,9 @@ function benutzerFormular(b, danach) {
   fName.addEventListener('input', () => { if (neu && !selbstGetippt) fBenutzer.value = L.benutzernameVorschlag(fName.value); });
   fRolle.addEventListener('change', () => { if (fRolle.value === 'verwaltung' && !e.rechte.length) { e.rechte = [{ markt: null, bereich: null }]; raster(); } });
 
-  const maerkte = L.maerkteVon(z.struktur), bereiche = L.bereicheAlle(z.struktur);
+  const maerkte = L.maerkteVon(z.struktur), bereiche = [...L.bereicheAlle(z.struktur), ...L.UEBER];      /* Hausmeister gibt es in jedem Markt */
   function zelleRaster(markt, bereich, name) {
-    if (markt && bereich && !(z.struktur[markt] || []).includes(bereich)) return h('td', { class: markt ? null : 'spalte-alle' }, h('span', { class: 'leise', title: 'Diesen Bereich gibt es in diesem Markt nicht' }, '–'));
+    if (markt && bereich && !L.istUeber(bereich) && !(z.struktur[markt] || []).includes(bereich)) return h('td', { class: markt ? null : 'spalte-alle' }, h('span', { class: 'leise', title: 'Diesen Bereich gibt es in diesem Markt nicht' }, '–'));
     const zustand = L.rechtZustand(e.rechte, markt, bereich);
     return h('td', { class: markt ? null : 'spalte-alle' }, h('label', {}, h('input', { type: 'checkbox', checked: zustand !== 'aus', disabled: zustand === 'mit',
       'aria-label': name + (zustand === 'mit' ? ' – schon enthalten' : ''), onchange: () => { e.rechte = L.rechtUmschalten(e.rechte, markt, bereich); raster(); } })));
@@ -774,7 +802,8 @@ function benutzerFormular(b, danach) {
         h('li', {}, 'Oben links: alle Märkte mit allen Bereichen (Verwaltung).'),
         h('li', {}, 'Erste Zeile: ein ganzer Markt (Marktleitung).'),
         h('li', {}, 'Erste Spalte: ein Bereich in allen Märkten.'),
-        h('li', {}, 'Übrige Felder: ein Bereich in einem Markt.'))),
+        h('li', {}, 'Übrige Felder: ein Bereich in einem Markt.'),
+        h('li', {}, 'Hausmeister: Rolle Abteilung und Haken bei „Hausmeister“ in der Spalte „Alle Märkte“ – sieht nur Aufgaben und Was auffällt.'))),
     rasterOrt, sieht,
     h('p', { class: 'leise' }, 'Die Rolle Verwaltung darf zusätzlich Benutzer pflegen. Was jemand sieht, bestimmen allein die Haken.'),
     fehler,

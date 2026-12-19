@@ -78,8 +78,20 @@ export async function hole(u, ort) {
 }
 
 /* ---------- Anzeige ---------- */
+/* Bilder eines Eintrags: feste Bilder der App (Feld bilder, Pfad unter aktuelles/) und das Bild aus dem Speicher (bild_url) */
+export function bilderVon(e) {
+  const fest = (Array.isArray(e && e.bilder) ? e.bilder : []).filter((p) => typeof p === 'string' && /^aktuelles\/[a-z0-9_-]+\.(jpg|png|webp)$/.test(p));
+  return [...fest, ...(e && istHttps(e.bild_url) ? [e.bild_url] : [])];
+}
 function bild(u, e) {
-  return istHttps(e.bild_url) ? u.h('img', { src: e.bild_url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null;
+  const b = bilderVon(e);
+  return b.length ? u.h('img', { src: b[0], alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null;
+}
+function bilderReihe(u, e) {
+  const b = bilderVon(e);
+  if (b.length < 2) return null;
+  return u.h('div', { class: 'akt-bilder' }, b.map((p, i) => u.h('a', { href: p, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Bild ' + (i + 1) + ' groß öffnen' },
+    u.h('img', { src: p, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }))));
 }
 function marken(u, e, ort) {
   const m = merkmale(e, ort);
@@ -89,14 +101,12 @@ function marken(u, e, ort) {
 /* Feld auf dem Dashboard: "Aktuelles – demnächst" */
 export function zeigeFeld(u, kal, ort) {
   const h = u.h;
-  const karte = h('section', { class: 'karte schmal' }, h('div', { class: 'karte-kopf' }, h('h2', {}, 'Aktuelles – demnächst'), h('div', { class: 'leise' }, 'Rund um die Ware')));
+  const karte = h('section', { class: 'karte akt-feld' }, h('div', { class: 'karte-kopf' }, h('h2', {}, 'Aktuelles – als Nächstes'), h('div', { class: 'leise' }, 'Rund um die Ware')));
   if (kal && kal.fehler) { karte.append(h('p', { class: 'leise' }, kal.fehler.art === 'fehlt' ? 'Noch nicht angebunden.' : kal.fehler.message)); return karte; }
   const liste = teilen(kal, heuteIso()).offen;
   if (!liste.length) karte.append(h('p', { class: 'leise' }, 'Zurzeit steht nichts an.'));
-  for (const e of liste.slice(0, 3)) {
-    karte.append(h('div', { class: 'kal-kurz' }, bild(u, e),
-      h('div', {}, h('div', { class: 'kal-zeit' }, [u.L.zeitraumText(e.von, e.bis), e.art].filter(Boolean).join(' · ')), h('div', {}, h('strong', {}, e.titel || '')))));
-  }
+  if (liste.length) karte.append(h('div', { class: 'akt-feld-reihe' }, liste.slice(0, 4).map((e) => h('button', { type: 'button', class: 'akt-kachel', onclick: () => u.geh(ort, 'kal') }, bild(u, e),
+    h('span', { class: 'akt-kachel-text' }, h('span', { class: 'kal-zeit' }, [u.L.zeitraumText(e.von, e.bis), e.art].filter(Boolean).join(' · ')), h('strong', {}, e.titel || ''))))));
   karte.append(h('div', {}, u.knopf(liste.length > 3 ? 'Alle ' + liste.length + ' Themen ›' : 'Aktuelles öffnen ›', () => u.geh(ort, 'kal'))));
   return karte;
 }
@@ -107,7 +117,8 @@ function eintragKarte(u, e, ort) {
     h('div', { class: 'kal-text' },
       h('div', { class: 'kal-zeit' }, u.L.zeitraumText(e.von, e.bis)),
       marken(u, e, ort),
-      h('h3', {}, e.titel || ''), e.text ? h('p', {}, e.text) : null));
+      h('h3', {}, e.titel || ''), e.text ? h('p', {}, e.text) : null,
+      e.regel ? h('p', { class: 'leise akt-regel' }, 'Wiederholung: ' + e.regel) : null, bilderReihe(u, e)));
 }
 
 /* Seite "Aktuelles". Rückmeldung und Liste der Meldungen nur mit Kennzeichen aktuelles_pflege. */
