@@ -21,6 +21,19 @@ export async function zeige(u, seite, zeig, aktuell) {
   const h = u.h, ziel = ZIELE[seite];
   if (!ziel) return;
   const kopf = () => u.kopf(ziel.name, 'Alle Märkte · aus dem Hausnetz', u.zurueck());
+  /* Chrome fragt bei einer Seite aus dem Internet einmal je Browser, ob sie auf das lokale Netz zugreifen darf
+     (geprüft 19.12.2026: Zustand „prompt“, eingebettete Fläche blieb leer). Der Abruf hier löst diese Frage aus;
+     erst danach wird der Ausweis geholt (er gilt nur 60 Sekunden) und die Fläche gefüllt. */
+  zeig(kopf(), h('section', { class: 'karte' }, h('p', { class: 'leise' }, ziel.name + ' wird aus dem Hausnetz geholt …'),
+    h('p', { class: 'leise' }, 'Fragt der Browser nach dem Zugriff auf das lokale Netzwerk: bitte „Zulassen“. Das ist nur einmal nötig.')));
+  let erreichbar = true;
+  try { await fetch(H.BASIS + '/verwaltung-status', { mode: 'no-cors', cache: 'no-store' }); } catch (e) { erreichbar = false; }
+  if (aktuell && !aktuell()) return;
+  if (!erreichbar) {
+    zeig(kopf(), h('section', { class: 'karte' }, h('h2', {}, 'Hausnetz nicht erreichbar'),
+      h('p', { class: 'leise' }, ziel.name + ' gibt es nur im Hausnetz. Bist du im Hausnetz, hat der Browser den Zugriff auf das lokale Netzwerk gesperrt: links neben der Adresse auf das Symbol klicken und „Zugriff auf lokales Netzwerk“ zulassen, dann neu laden.')));
+    return;
+  }
   let schein = '';
   try { schein = await u.ruf('ls_hausnetz_schein', { p_seite: ziel.recht }); }
   catch (e) {
@@ -34,7 +47,7 @@ export async function zeige(u, seite, zeig, aktuell) {
   const url = H.BASIS + ziel.ausweis + '?t=' + schein;
   zeig(kopf(),
     h('section', { class: 'karte hn-karte' },
-      h('iframe', { class: 'hn-rahmen', src: url, title: ziel.name + ' aus dem Hausnetz', referrerpolicy: 'no-referrer' })));
+      h('iframe', { class: 'hn-rahmen', src: url, allow: 'local-network-access', title: ziel.name + ' aus dem Hausnetz', referrerpolicy: 'no-referrer' })));
 }
 
 /* Feld auf dem Dashboard „Alle Märkte“: nur Knöpfe zu den Seiten und ob das Hausnetz erreichbar ist – keine Zahlen, keine Namen */

@@ -559,7 +559,11 @@ function zeigeDash(d, ort, kal) {
   /* gelber Kasten */
   const zutun = Array.isArray(d.zutun) ? d.zutun : [];
   const gelb = h('section', { class: 'karte schmal gelb-kasten' }, h('h2', {}, ebene === 'alle' ? 'Braucht eine Entscheidung' : 'Heute zu erledigen'));
-  if (!zutun.length) gelb.append(h('p', { class: 'gelb-leer' }, 'Im Moment ist nichts offen.'));
+  /* Benedikt 19.12.2026: Aktuelles im Dashboard nur hier – Themen, die in den nächsten 7 Tagen kommen oder schon laufen, farblich abgesetzt.
+     Alles Weitere steht auf der Seite „Aktuelles“ (Punkt unter dem Dashboard). */
+  const bisTag = A.heuteIso(new Date(Date.now() + 7 * 86400000));
+  const bald = (Array.isArray(kal) ? A.teilen(kal, A.heuteIso()).offen : []).filter((e) => String(e.von || '') <= bisTag);
+  if (!zutun.length && !bald.length) gelb.append(h('p', { class: 'gelb-leer' }, 'Im Moment ist nichts offen.'));
   for (const a of zutun) {
     const erreichbar = a.seite && L.seiteGueltig(a.seite, ort, z.struktur, z.ich.benutzer_admin ? 'verwaltung' : 'ohne', z.ich);
     gelb.append(h(erreichbar ? 'button' : 'div', { type: erreichbar ? 'button' : null, class: 'zutun', onclick: erreichbar ? () => geh(ort, a.seite) : null },
@@ -567,9 +571,15 @@ function zeigeDash(d, ort, kal) {
       h('span', { class: 'zutun-text' }, h('span', { class: 'zutun-titel' }, a.titel || ''), a.text || ''),
       erreichbar ? h('span', { class: 'zutun-pfeil', 'aria-hidden': 'true' }, '›') : null));
   }
+  if (bald.length) {
+    gelb.append(h('div', { class: 'zutun-akt-kopf' }, 'Aktuelles – in den nächsten 7 Tagen'));
+    for (const e of bald.slice(0, 6)) gelb.append(h('button', { type: 'button', class: 'zutun zutun-akt', onclick: () => geh(ort, 'kal') },
+      h('span', { class: 'zutun-akt-tag' }, L.datumKurz(e.von).slice(0, 6)),
+      h('span', { class: 'zutun-text' }, h('span', { class: 'zutun-titel' }, e.titel || ''), [e.art, ebene === 'alle' ? e.markt : ''].filter(Boolean).join(' · ')),
+      h('span', { class: 'zutun-pfeil', 'aria-hidden': 'true' }, '›')));
+    if (bald.length > 6) gelb.append(h('button', { type: 'button', class: 'zutun zutun-akt', onclick: () => geh(ort, 'kal') }, h('span', { class: 'zutun-text' }, 'und ' + (bald.length - 6) + ' weitere ›')));
+  }
   teile.push(h('div', { class: 'zeile' }, gross, gelb));
-  /* Aktuelles steht direkt unter der ersten Zeile */
-  teile.push(zeigeKalenderFeld(kal, ort));
 
   /* Kennzahl-Karten */
   const kz = (p && Array.isArray(p.kz)) ? p.kz : [];

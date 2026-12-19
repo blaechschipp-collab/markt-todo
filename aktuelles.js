@@ -108,11 +108,6 @@ export function zeigeFeld(u, kal, ort) {
   if (!liste.length) karte.append(h('p', { class: 'leise' }, 'Zurzeit steht nichts an.'));
   if (liste.length) karte.append(h('div', { class: 'akt-feld-reihe' }, liste.slice(0, 4).map((e) => h('button', { type: 'button', class: 'akt-kachel', onclick: () => u.geh(ort, 'kal') }, bild(u, e),
     h('span', { class: 'akt-kachel-text' }, h('span', { class: 'kal-zeit' }, [u.L.zeitraumText(e.von, e.bis), e.art].filter(Boolean).join(' · ')), h('strong', {}, e.titel || ''))))));
-  /* Benedikt 19.12.2026: zusätzlich immer das nächste Thema mit Bild zeigen (die nächsten Themen haben oft keins). */
-  const mitBild = liste.find((e) => bilderVon(e).length);
-  if (mitBild) karte.append(h('button', { type: 'button', class: 'akt-kachel akt-naechstbild', onclick: () => u.geh(ort, 'kal') },
-    h('span', { class: 'akt-kachel-text' }, h('span', { class: 'kal-zeit' }, ['Nächstes Thema mit Bild', u.L.zeitraumText(mitBild.von, mitBild.bis)].join(' · ')), h('strong', {}, mitBild.titel || '')),
-    h('span', { class: 'akt-bilder akt-bilder-' + Math.min(bilderVon(mitBild).length, 3) }, bilderVon(mitBild).map((p) => h('img', { src: p, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })))));
   karte.append(h('div', {}, u.knopf(liste.length > 3 ? 'Alle ' + liste.length + ' Themen ›' : 'Aktuelles öffnen ›', () => u.geh(ort, 'kal'))));
   return karte;
 }
