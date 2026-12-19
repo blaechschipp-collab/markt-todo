@@ -62,7 +62,7 @@ export async function zeige(u, seite, zeig, aktuell) {
   const url = H.BASIS + ziel.ausweis + '?t=' + schein;
   zeig(kopf(),
     h('section', { class: 'karte hn-karte' },
-      h('iframe', { class: 'hn-rahmen', src: url, allow: 'local-network-access', title: ziel.name + ' aus dem Hausnetz', referrerpolicy: 'no-referrer' })));
+      h('iframe', { class: 'hn-rahmen', src: url, allow: 'local-network-access; local-network; loopback-network', title: ziel.name + ' aus dem Hausnetz', referrerpolicy: 'no-referrer' })));
 }
 
 /* Feld auf dem Dashboard „Alle Märkte“: nur Knöpfe zu den Seiten und ob das Hausnetz erreichbar ist – keine Zahlen, keine Namen */

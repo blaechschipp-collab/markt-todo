@@ -14,7 +14,7 @@
         { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
         { "key": "Referrer-Policy", "value": "no-referrer" },
         { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains" },
-        { "key": "Permissions-Policy", "value": "camera=(self), local-network-access=(self \"https://192.168.176.120:5678\"), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
+        { "key": "Permissions-Policy", "value": "camera=(self), local-network-access=(self \"https://192.168.176.120:5678\"), local-network=(self \"https://192.168.176.120:5678\"), loopback-network=(self \"https://192.168.176.120:5678\"), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]
