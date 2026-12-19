@@ -6,23 +6,34 @@
 import * as H from './hausnetz.js';
 
 export const ZIELE = {
-  per: { name: 'Personal', pfad: '/personal', kennzeichen: 'sieht_personal' },
-  bew: { name: 'Bewerber', pfad: '/bewerber', kennzeichen: 'sieht_bewerber' },
-  liq: { name: 'Liquidität', pfad: '/liqui', kennzeichen: 'sieht_liquiditaet' }
+  per: { name: 'Personal', pfad: '/personal', ausweis: '/leitstand-personal', recht: 'personal', kennzeichen: 'sieht_personal' },
+  bew: { name: 'Bewerber', pfad: '/bewerber', ausweis: '/leitstand-bewerber', recht: 'bewerber', kennzeichen: 'sieht_bewerber' },
+  liq: { name: 'Liquidität', pfad: '/liqui', ausweis: '/leitstand-liqui', recht: 'liquiditaet', kennzeichen: 'sieht_liquiditaet' }
 };
 export const adresse = (seite) => (ZIELE[seite] ? H.BASIS + ZIELE[seite].pfad : '');
 
+/* Benedikt 19.12.2026: „wer da drauf drückt soll einfach rechts daneben die Daten sehen. nichts extra anmelden“ –
+   „der alte Weg muss aber erhalten bleiben“.
+   Der Leitstand holt bei jedem Öffnen einen Ausweis (Zufallswert, 60 Sekunden, einmal gültig; nur mit dem Recht für die Seite).
+   Der Hausnetz-Rechner prüft ihn und liefert die Seite in den Rahmen. Die Daten kommen weiter direkt aus dem Hausnetz in
+   den Browser. Die alten Adressen mit eigener Anmeldung (/personal, /bewerber, /liqui) bleiben unverändert. */
 export async function zeige(u, seite, zeig, aktuell) {
   const h = u.h, ziel = ZIELE[seite];
   if (!ziel) return;
-  const url = adresse(seite);
-  /* Immer einbetten: Ein Rahmen braucht keine Freigabe des Hausnetz-Rechners für fremde Adressen (anders als der Statusabruf).
-     Ob die Seite geladen hat, lässt sich von hier nicht feststellen – deshalb stehen Hinweis und Knopf immer darunter. */
-  zeig(u.kopf(ziel.name, 'Alle Märkte · aus dem Hausnetz', u.zurueck()),
+  const kopf = () => u.kopf(ziel.name, 'Alle Märkte · aus dem Hausnetz', u.zurueck());
+  let schein = '';
+  try { schein = await u.ruf('ls_hausnetz_schein', { p_seite: ziel.recht }); }
+  catch (e) {
+    if (aktuell && !aktuell()) return;
+    zeig(kopf(), h('section', { class: 'karte' }, h('h2', {}, ziel.name + ' lässt sich gerade nicht öffnen'),
+      h('p', { class: 'leise' }, (e && e.message) || 'Der Ausweis für das Hausnetz konnte nicht geholt werden.')));
+    return;
+  }
+  if (aktuell && !aktuell()) return;
+  if (typeof schein !== 'string' || !/^[0-9a-f]{64}$/.test(schein)) schein = '';
+  const url = H.BASIS + ziel.ausweis + '?t=' + schein;
+  zeig(kopf(),
     h('section', { class: 'karte hn-karte' },
-      h('div', { class: 'hn-leiste' },
-        h('span', { class: 'leise' }, 'Nur im Hausnetz erreichbar. Bleibt die Fläche leer:'),
-        h('a', { class: 'knopf knopf-gelb', href: url, target: '_blank', rel: 'noopener noreferrer' }, ziel.name + ' in eigenem Fenster öffnen ›')),
       h('iframe', { class: 'hn-rahmen', src: url, title: ziel.name + ' aus dem Hausnetz', referrerpolicy: 'no-referrer' })));
 }
 
