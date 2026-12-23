@@ -125,6 +125,8 @@ export function parseBackshopMatrix(matrix, fallbackYear){
     if(marketStr === "Gesamtergebnis") continue;
     if(stundeStr === "Ergebnis") continue;
     if(artikelStr === "Ergebnis") continue;
+    // 23.12.2026: Bericht mit Regal- und Platzierungsnummer hat je Artikel zusaetzliche Zwischensummen, sonst zaehlt jede Menge dreifach
+    if(row.slice(4, firstDataCol).some(x => String(x ?? "").trim() === "Ergebnis")) continue;
     const hour = backshopHourFromBucket(stundeStr);
     if(hour === null) continue;
     const ean = row[4] !== null && row[4] !== undefined ? String(row[4]).trim() : "";

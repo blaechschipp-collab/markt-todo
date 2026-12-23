@@ -237,7 +237,7 @@ $("los").onclick = async () => {
     await parallel(uploads, 6, async (u) => { await hoch(u.pfad, u.blob); hochFertig++; fortschritt(20 * hochFertig / uploads.length, `Bilder werden hochgeladen (${hochFertig} von ${uploads.length})`); });
     status(`${uploads.length} Bilder hochgeladen in ${Math.round((Date.now() - t0) / 1000)} s.`);
     fortschritt(20, `Schilder werden gelesen (${module.length} Modul${module.length > 1 ? "e" : ""} parallel)`, 55, 35);
-    const r = await fetch(`${SB_URL}/functions/v1/backempfehlung`, { method: "POST", headers: { ...FN_H, "Content-Type": "application/json" },
+    const r = await fetch(`${SB_URL}/functions/v1/backempfehlung-kamera`, { method: "POST", headers: { ...FN_H, "Content-Type": "application/json" },
       body: JSON.stringify({ markt, bilder: liste, kacheln: kachelListe, von: VON, nur_lesen: true }) });
     const j = await r.json();
     if (!r.ok || j.fehler) throw new Error(j.fehler || ("Funktion " + r.status));
@@ -266,7 +266,7 @@ $("los").onclick = async () => {
           return { modul: b.modul, reihe: b.reihe, spalte: b.spalte, pfad };
         });
         fortschritt(65, `Stückzahlen werden gezählt (${fachListe.length} Fächer, 12 parallel)`, 97, 30);
-        const r2 = await fetch(`${SB_URL}/functions/v1/backempfehlung`, { method: "POST", headers: { ...FN_H, "Content-Type": "application/json" },
+        const r2 = await fetch(`${SB_URL}/functions/v1/backempfehlung-kamera`, { method: "POST", headers: { ...FN_H, "Content-Type": "application/json" },
           body: JSON.stringify({ markt, zaehlen_fuer: j.id, faecher: fachListe }) });
         const j2 = await r2.json();
         if (!r2.ok || j2.fehler) throw new Error(j2.fehler || ("Funktion " + r2.status));
@@ -439,7 +439,7 @@ $("auswerten").onclick = async () => {
       if (f.zweit && f.zweit.sap_artnr) zaehlung.push({ teil: 2, modul: f.modul, reihe: f.reihe, spalte: f.spalte, sap_artnr: f.zweit.sap_artnr, bezeichnung: f.zweit.bezeichnung,
         schild_text: f.zweit.schild_text, preis: f.zweit.preis, anzahl: f.zweit.anzahl, bestaetigt: ampelEinzel(f.zweit) === "gruen" });
     }
-    const r = await fetch(`${SB_URL}/functions/v1/backempfehlung`, { method: "POST", headers: { ...FN_H, "Content-Type": "application/json" },
+    const r = await fetch(`${SB_URL}/functions/v1/backempfehlung-kamera`, { method: "POST", headers: { ...FN_H, "Content-Type": "application/json" },
       body: JSON.stringify({ markt: $("markt").value, empfehlung_fuer: LESUNG.id, zaehlung, von: VON, horizont: $("horizont").value }) });
     const j = await r.json();
     if (!r.ok || j.fehler) throw new Error(j.fehler || ("Funktion " + r.status));

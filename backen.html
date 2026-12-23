@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#06172a">
+<title>Leitstand – Backen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="baeckerei.css">
+<link rel="stylesheet" href="backen.css">
+</head>
+<!-- Backen mit der Backshop-Kamera (Benedikt 22.12.2026 17:28: "Dann muss der Mitarbeiter nur noch auswählen ich bin in Billigheim-Ingenheim und
+     möchte bis 16 Uhr backen. Dann kommen die Fragen. -> Backen"; 18:16: "das kommt in den leitstand. passe die farben entsprechend an").
+     Ohne Anmeldung wie baeckerei.html. Farben und Kopf aus baeckerei.css. Aufruf auch mit ?markt=<Markt>. -->
+<body class="kb">
+<header class="bk-kopf">
+  <img src="logo_weiss.png" alt="EDEKA Paul" class="bk-logo">
+  <div class="bk-kopftext"><div class="bk-marke" id="titel">Leitstand · Bäckerei</div><div class="bk-bereich">Backen</div></div>
+  <button type="button" class="bk-anmelden kb-neu" id="neu" hidden>Von vorn</button>
+  <a class="bk-anmelden" id="zurueck" href="baeckerei.html">Zur Bäckerei</a>
+</header>
+<main class="kb-haupt" id="m" aria-live="polite"></main>
+<noscript><p class="bk-ohnejs">Diese Seite braucht JavaScript.</p></noscript>
+<script type="module" src="backen.js"></script>
+</body>
+</html>

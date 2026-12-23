@@ -232,3 +232,6 @@ h1{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:34
 .bild .rahmen b{position:absolute;left:4px;right:4px;top:4px;text-align:center;color:#fff;font-size:.85rem;text-shadow:0 0 4px #000,0 0 4px #000}
 .bild .kamera-fuss{padding:12px 14px 20px;background:var(--grund)}
 .bild .kamera-hinweis{color:#fff;margin-top:6px}
+
+/* Backen mit der Backshop-Kamera (23.12.2026) */
+.kb-link{text-decoration:none;white-space:nowrap}
