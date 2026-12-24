@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Zutaten und Allergene – Backshop EDEKA Paul</title>
+<link rel="icon" href="logo.png">
+<style>
+:root{--gelb:#ffd92e;--blau:#12355b;--grau:#5a6572;--linie:#dfe3e8}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--blau);background:#fff}
+.mitte{max-width:760px;margin:0 auto;padding:0 16px}
+header{padding:14px 0 10px}
+header img{display:block;height:54px;width:auto;margin:0 auto}
+.band{background:var(--gelb);padding:14px 0 16px}
+h1{margin:0 0 10px;font-size:24px;line-height:1.2;text-align:center}
+label{display:block;font-size:16px;margin:0 0 6px;font-weight:600}
+#q{display:block;width:100%;height:58px;font:600 22px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding:0 16px;border:2px solid var(--blau);border-radius:10px;background:#fff;color:var(--blau)}
+#q::placeholder{font-weight:400;color:#6a7480}
+:focus-visible{outline:3px solid #2d7dd2;outline-offset:2px}
+#zahl{margin:12px 0 4px;font-size:16px;color:var(--grau)}
+#liste{list-style:none;margin:0 0 24px;padding:0}
+#liste li{border-bottom:1px solid var(--linie)}
+#liste a{display:flex;gap:14px;align-items:center;min-height:60px;padding:9px 4px;color:inherit;text-decoration:none}
+#liste a:active{background:#f3f5f8}
+.plu{flex:0 0 72px;font-weight:700;font-variant-numeric:tabular-nums}
+#liste a>span:last-child{min-width:0}
+.name{display:block;font-weight:600;overflow-wrap:anywhere;hyphens:auto}
+.zusatz{display:block;font-size:15px;color:var(--grau)}
+.leer{padding:18px 4px;font-size:18px}
+#ansicht{display:none}
+.kopf{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--linie);padding:8px 0;z-index:2}
+.kopf .mitte{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.knopf{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 16px;border:2px solid var(--blau);border-radius:10px;background:var(--blau);color:#fff;font:600 17px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;text-decoration:none;cursor:pointer}
+.knopf.hell{background:#fff;color:var(--blau)}
+.knopf.klein{min-width:48px;padding:0 10px;font-size:22px}
+.rechts{margin-left:auto;display:flex;gap:8px}
+#titel{margin:14px 0 2px;font-size:22px;line-height:1.25}
+#unter{margin:0 0 10px;color:var(--grau);font-size:16px}
+#seiten{overflow-x:auto;padding-bottom:8px}
+#seiten canvas{display:block;margin:0 auto 12px;border:1px solid var(--linie);max-width:none}
+#status{padding:14px 0;font-size:17px}
+footer{border-top:1px solid var(--linie);margin-top:20px;padding:16px 0 28px;font-size:15px;color:var(--grau)}
+footer a{color:var(--blau)}
+@media (min-width:600px){h1{font-size:28px}header img{height:66px}}
+</style>
+</head>
+<body>
+<div id="suche">
+  <header><div class="mitte"><img src="logo.png" alt="EDEKA Paul" width="1920" height="660"></div></header>
+  <div class="band"><div class="mitte">
+    <h1>Zutaten und Allergene – Backshop</h1>
+    <label for="q">PLU oder Name eingeben</label>
+    <input id="q" type="search" inputmode="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="z. B. 177203">
+  </div></div>
+  <main class="mitte">
+    <p id="zahl" aria-live="polite"></p>
+    <ul id="liste"></ul>
+  </main>
+</div>
+
+<div id="ansicht">
+  <div class="kopf"><div class="mitte">
+    <a class="knopf hell" id="zurueck" href="#">‹ Zurück zur Suche</a>
+    <span class="rechts">
+      <button class="knopf hell klein" id="kleiner" type="button" aria-label="Kleiner">−</button>
+      <button class="knopf hell klein" id="groesser" type="button" aria-label="Größer">+</button>
+    </span>
+  </div></div>
+  <main class="mitte">
+    <h2 id="titel"></h2>
+    <p id="unter"></p>
+    <p><a class="knopf" id="oeffnen" href="#" target="_blank" rel="noopener">PDF öffnen</a></p>
+    <p id="status" aria-live="polite"></p>
+  </main>
+  <div id="seiten"></div>
+</div>
+
+<footer><div class="mitte">
+  <p>Maßgeblich sind die Angaben am Regal und auf Nachfrage beim Personal. Stand der Unterlagen: siehe Dokument.</p>
+  <p>EDEKA Paul · Benedikt Paul e.K. · <a href="https://www.edeka-paul.eu/impressum/">Impressum</a> · <a href="https://www.edeka-paul.eu/datenschutzerklaerung/">Datenschutz</a></p>
+</div></footer>
+
+<script src="daten.js"></script>
+<script>
+(function () {
+  "use strict";
+  var ARTIKEL = window.ARTIKEL || [];
+  var q = document.getElementById("q"), liste = document.getElementById("liste"), zahl = document.getElementById("zahl");
+  var suche = document.getElementById("suche"), ansicht = document.getElementById("ansicht");
+  var seiten = document.getElementById("seiten"), status = document.getElementById("status");
+  var zoom = 1, aktuell = null, lauf = 0, pdfjs = null, dokument = null;
+
+  function glatt(s) {
+    return String(s).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+      .replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  ARTIKEL.forEach(function (a) { a._s = " " + glatt(a.plu + " " + a.name + " " + (a.zusatz || "") + " " + (a.suche || "")) + " "; a._k = a.datei.replace(/^pdf\//, "").replace(/\.pdf$/, ""); });
+
+  function finde(text) {
+    var w = glatt(text).split(" ").filter(Boolean);
+    if (!w.length) return ARTIKEL;
+    return ARTIKEL.filter(function (a) { return w.every(function (x) { return a._s.indexOf(x) >= 0; }); });
+  }
+  function zeige() {
+    var t = finde(q.value), html = "";
+    t.forEach(function (a) {
+      html += '<li><a href="#' + a._k + '"><span class="plu">' + a.plu + '</span><span><span class="name"></span><span class="zusatz"></span></span></a></li>';
+    });
+    liste.innerHTML = html || '<li class="leer">Dazu haben wir nichts gefunden. Bitte prüfen Sie die PLU auf dem Preisschild oder fragen Sie unser Personal.</li>';
+    var n = liste.querySelectorAll(".name"), z = liste.querySelectorAll(".zusatz");
+    t.forEach(function (a, i) { n[i].textContent = a.name; z[i].textContent = a.zusatz || ""; });
+    zahl.textContent = q.value.trim() ? (t.length === 1 ? "1 Treffer" : t.length + " Treffer") : ARTIKEL.length + " Backwaren – nach PLU sortiert";
+  }
+  q.addEventListener("input", zeige);
+  q.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    var t = finde(q.value);
+    if (q.value.trim() && t.length === 1) { location.hash = "#" + t[0]._k; }
+    q.blur();
+  });
+
+  function ladePdfjs() {
+    if (pdfjs) return Promise.resolve(pdfjs);
+    return import("./pdfjs/pdf.min.mjs").then(function (m) {
+      m.GlobalWorkerOptions.workerSrc = "./pdfjs/pdf.worker.min.mjs";
+      pdfjs = m; return m;
+    });
+  }
+  function male() {
+    if (!dokument) return;
+    var meiner = ++lauf, doc = dokument;
+    var breite = Math.min(seiten.clientWidth || window.innerWidth, 1000) - 16;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    seiten.innerHTML = "";
+    var kette = Promise.resolve();
+    for (var i = 1; i <= doc.numPages; i++) (function (nr) {
+      kette = kette.then(function () {
+        if (meiner !== lauf) return;
+        return doc.getPage(nr).then(function (seite) {
+          var v1 = seite.getViewport({ scale: 1 });
+          var s = breite / v1.width * zoom;
+          var v = seite.getViewport({ scale: s * dpr });
+          var c = document.createElement("canvas");
+          c.width = Math.floor(v.width); c.height = Math.floor(v.height);
+          c.style.width = Math.floor(v.width / dpr) + "px"; c.style.height = Math.floor(v.height / dpr) + "px";
+          c.setAttribute("role", "img"); c.setAttribute("aria-label", "Seite " + nr + " von " + doc.numPages);
+          if (meiner !== lauf) return;
+          seiten.appendChild(c);
+          return seite.render({ canvasContext: c.getContext("2d"), viewport: v }).promise;
+        });
+      });
+    })(i);
+    return kette.then(function () { if (meiner === lauf) status.textContent = ""; });
+  }
+  function oeffne(a) {
+    aktuell = a; dokument = null; zoom = 1; lauf++;
+    document.getElementById("titel").textContent = a.name;
+    document.getElementById("unter").textContent = "PLU " + a.plu + (a.zusatz ? " · " + a.zusatz : "");
+    document.getElementById("oeffnen").href = a.datei;
+    document.title = a.name + " – Zutaten und Allergene";
+    seiten.innerHTML = ""; status.textContent = "Das Dokument wird geladen …";
+    suche.style.display = "none"; ansicht.style.display = "block"; window.scrollTo(0, 0);
+    var meiner = lauf;
+    ladePdfjs().then(function (m) { return m.getDocument({ url: a.datei, standardFontDataUrl: "./pdfjs/standard_fonts/" }).promise; }).then(function (doc) {
+      if (meiner !== lauf) return;
+      dokument = doc; return male();
+    }).catch(function () {
+      if (meiner !== lauf) return;
+      status.textContent = "Die Anzeige auf dieser Seite klappt mit Ihrem Gerät nicht. Bitte tippen Sie auf „PDF öffnen“.";
+    });
+  }
+  function weg() {
+    var k = decodeURIComponent(location.hash.replace(/^#/, ""));
+    var a = null;
+    if (k) {
+      a = ARTIKEL.filter(function (x) { return x._k === k; })[0] || null;
+      if (!a && /^\d{4,6}$/.test(k)) {                    // Aufruf mit #PLU
+        var t = ARTIKEL.filter(function (x) { return x.plu === k || x.plu.slice(-k.length) === k; });
+        if (t.length === 1) a = t[0]; else { q.value = k; }
+      }
+    }
+    if (a) { oeffne(a); return; }
+    lauf++; dokument = null; aktuell = null; seiten.innerHTML = "";
+    ansicht.style.display = "none"; suche.style.display = "block";
+    document.title = "Zutaten und Allergene – Backshop EDEKA Paul";
+    zeige();
+  }
+  document.getElementById("zurueck").addEventListener("click", function (e) {
+    e.preventDefault();
+    if (history.length > 1 && document.referrer.indexOf(location.host) < 0 && aktuell) { location.hash = ""; } else { location.hash = ""; }
+  });
+  document.getElementById("groesser").addEventListener("click", function () { zoom = Math.min(3, zoom * 1.3); male(); });
+  document.getElementById("kleiner").addEventListener("click", function () { zoom = Math.max(1, zoom / 1.3); male(); });
+  var t0;
+  window.addEventListener("resize", function () { clearTimeout(t0); t0 = setTimeout(function () { if (dokument && zoom === 1) male(); }, 250); });
+  window.addEventListener("hashchange", weg);
+  weg();
+})();
+</script>
+</body>
+</html>
