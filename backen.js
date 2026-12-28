@@ -1,5 +1,7 @@
 /* Leitstand – Backen mit der Backshop-Kamera (22.12.2026). Nimmt den letzten Lauf der Kamera (backshop_foto, von = Kamera), fragt nur nach,
-   was unsicher ist, und rechnet mit der Edge Function backempfehlung-kamera (v35, Angabe "bis"; meinMarkt behaelt backempfehlung v34, Benedikt 23.12.2026). Knopf "Jetzt neu zählen": db/78_backshop_kamera.sql.
+   was unsicher ist, und rechnet mit der Edge Function backempfehlung-kamera (v35, Angabe "bis"; meinMarkt behaelt backempfehlung v34, Benedikt 23.12.2026). Neuestes Bild anfordern: db/78_backshop_kamera.sql, Zeit des neuesten Bilds: db/80_backshop_kamera_bild.sql.
+   Regalplan (26.12.2026, db/79_backshop_regalplan.sql): Die Funktion liefert je Fach die festgelegten Artikel und nur die Fragen, die wirklich offen sind.
+   Kennt die Funktion den Regalplan noch nicht, fragt die Seite wie bisher.
    Keine Inline-Skripte und keine Inline-Styles (Content-Security-Policy des Leitstands). */
 import * as cfg from "./config.js";
 // Backprogramme: Kopie wie in baeckerei_bild.js. Änderungen dort bitte hier nachziehen.
@@ -48,7 +50,7 @@ const SB_KEY = cfg.SUPABASE_ANON_JWT || cfg.SUPABASE_KEY;                  // of
 const VON = "Leitstand Kamera";
 const H = { "Authorization": "Bearer " + SB_KEY, "apikey": SB_KEY };
 const SCHLUSS = { "Billigheim-Ingenheim": 21, "Steinfeld": 20 };       // wie LADENSCHLUSS in backempfehlung
-const FRISCH = 45, ALT = 240;                                          // Minuten: so alt darf der Kamerastand ohne bzw. mit Nachfrage sein
+const EMPFOHLEN = 30, ALT = 240, NEUESTES = 44;                         // Minuten: berechnetes Bild empfohlen / noch wählbar; so alt darf das neueste Bild sein (Kamera: 45)
 const REGAL = { 1: "links", 2: "Mitte", 3: "rechts" };
 const m = document.getElementById("m");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -101,13 +103,12 @@ async function standHolen() {
 function zeigen(h, titel) { LAUF_NR++; m.innerHTML = h; document.getElementById("titel").textContent = titel || (st.markt || "Leitstand · Bäckerei"); document.getElementById("neu").hidden = !st.markt; m.querySelectorAll("[data-w]").forEach(i => { i.style.width = i.dataset.w + "%"; }); scrollTo(0, 0); return LAUF_NR; }
 const an = (id, fn) => { document.getElementById(id).onclick = fn; };
 function fehlerZeigen(e, nochmal) {
-  zeigen(`<div class="kb-meldung schlecht">${esc(e.message)}</div><button class="kb-k haupt" id="w">Noch einmal versuchen</button><p><a href="${fotoSeite()}">Selbst fotografieren</a></p>`);
+  zeigen(`<div class="kb-meldung schlecht">${esc(e.message)}</div><button class="kb-k haupt" id="w">Noch einmal versuchen</button>`);
   an("w", nochmal);
 }
-const fotoSeite = () => "baeckerei_bild.html?markt=" + encodeURIComponent(st.markt || "");
 function marktFragen() {
   st.markt = st.bis = null;
-  zeigen(`<h1>In welchem Markt bist du?</h1><div class="kb-wahl">${Object.keys(SCHLUSS).map(k => `<button class="kb-k" data-k="${k}">${k}</button>`).join("")}</div>`);
+  zeigen(`<h1>In welchem Markt sind Sie?</h1><div class="kb-wahl">${Object.keys(SCHLUSS).map(k => `<button class="kb-k" data-k="${k}">${k}</button>`).join("")}</div>`);
   m.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { st.markt = b.dataset.k; bisFragen(); });
 }
 // Ware ist eine Stunde nach dem Backen im Regal: unter zwei Stunden lohnt es nicht, bis Ladenschluss reicht gut eine
@@ -120,42 +121,53 @@ function bisFragen() {
 }
 
 // ---- 3 Kamerastand -------------------------------------------------------------
+// Benedikt 28.12.2026 12:07: Die Kamera macht alle 10 Minuten ein Bild. Berechnet wird von selbst nur das letzte vor 11 und 15 Uhr. Dazwischen wählt der
+// Mitarbeiter: das schon berechnete Bild oder das neueste. Bis 30 Minuten ist das berechnete klar empfohlen.
+const seit = d => { const n = Math.max(0, Math.round((jetzt() - d) / 60000)); return n < 1 ? "gerade eben" : n < 90 ? `vor ${n} ${n === 1 ? "Minute" : "Minuten"}` : `vor ${Math.floor(n / 60)} Std. ${n % 60} Min.`; };
 async function standPruefen() {
   const nr = zeigen(`<h1>Einen Moment …</h1><p class="kb-leise">Der letzte Stand der Kamera wird geladen.</p>`);
   try {
-    const l = await standHolen(); if (nr !== LAUF_NR) return;
-    if (l && !l.fertig) return warten("Die Kamera zählt gerade das Regal.", l.zeit);
-    if (l && !l.gebacken && l.alter <= FRISCH) return uebernehmen(l);
-    const text = !l ? "Heute gibt es noch keinen Stand der Kamera." : l.gebacken ? `Seit dem letzten Bild (${uhr(l.zeit)} Uhr) wurde schon gebacken.` : `Das letzte gezählte Bild ist von ${uhr(l.zeit)} Uhr.`;
-    zeigen(`<h1>Regal neu zählen?</h1><div class="kb-meldung">${text}</div>
-      <button class="kb-k haupt" id="z">Jetzt neu zählen<small>dauert etwa 3 Minuten, bitte nicht vor dem Regal stehen</small></button>
-      ${l && !l.gebacken && l.alter <= ALT ? `<div class="kb-ab"><button class="kb-k" id="alt">Mit dem Stand von ${uhr(l.zeit)} Uhr weiter</button></div>` : ""}
-      <p class="kb-ab"><a href="${fotoSeite()}">Selbst fotografieren</a></p>`);
-    an("z", anfordern); if (document.getElementById("alt")) an("alt", () => uebernehmen(l));
+    const [l, k] = await Promise.all([standHolen(), rpc("backshop_kamera_stand", { p_markt: st.markt }).catch(() => null)]); if (nr !== LAUF_NR) return;
+    if (l && !l.fertig) return warten("Die Kamera zählt gerade das Regal.");
+    const alt = l && !l.gebacken && l.alter <= ALT ? l : null, weg = k?.erreichbar === false;
+    let bild = k?.bild_am ? new Date(k.bild_am) : null; if (bild && jetzt() - bild > NEUESTES * 60000) bild = null;          // sonst nimmt die Kamera auf Wunsch neu auf
+    if (bild && l && bild <= l.gebacken) {
+      zeigen(`<h1>Gleich gibt es ein neues Bild</h1><div class="kb-meldung">Das neueste Bild ist von ${uhr(bild)} Uhr. Danach wurde schon gebacken. Die Kamera macht alle 10 Minuten ein neues Bild.</div>
+        <button class="kb-k haupt" id="w">Noch einmal prüfen</button>`);
+      return an("w", standPruefen);
+    }
+    if (alt && bild && bild - alt.zeit < 60000) return uebernehmen(alt);                                                     // das berechnete Bild ist das neueste
+    const knopf = (id, erst, text, klein) => `<button class="kb-k${erst ? " haupt" : ""}" id="${id}">${erst && alt && !weg ? "<em>Empfohlen</em>" : ""}${text}<small>${klein}</small></button>`;
+    const altErst = !!alt && (Math.round(alt.alter) <= EMPFOHLEN || weg);
+    const a = alt ? knopf("alt", altErst, `Mit dem Bild von ${seit(alt.zeit)} rechnen`, `von ${uhr(alt.zeit)} Uhr, schon gezählt, geht sofort weiter`) : "";
+    const z = weg ? "" : bild ? knopf("z", !altErst, "Neuestes Bild verwenden", `von ${uhr(bild)} Uhr (${seit(bild)}), wird jetzt gezählt, dauert etwa 3 Minuten`)
+      : knopf("z", !altErst, "Regal neu aufnehmen", "dauert etwa 4 Minuten, bitte nicht vor dem Regal stehen");
+    const text = weg ? "Die Kamera ist gerade nicht erreichbar." : !l ? "Heute wurde noch kein Bild berechnet." : l.gebacken ? `Seit dem berechneten Bild (${uhr(l.zeit)} Uhr) wurde schon gebacken.` : !alt ? `Das letzte berechnete Bild ist von ${uhr(l.zeit)} Uhr.` : "";
+    zeigen(`<h1>${a && z ? "Mit welchem Bild rechnen?" : "Stand der Kamera"}</h1>${text ? `<div class="kb-meldung">${text}</div>` : ""}
+      <div class="kb-wahlbild">${altErst ? a + z : z + a}</div>${weg ? `<div class="kb-ab"><button class="kb-k" id="w">Noch einmal prüfen</button></div>` : ""}`);
+    if (z) an("z", () => anfordern(l?.id)); if (a) an("alt", () => uebernehmen(alt)); if (weg) an("w", standPruefen);
   } catch (e) { if (nr === LAUF_NR) fehlerZeigen(e, standPruefen); }
 }
-async function anfordern() {
+async function anfordern(letzte) {
   document.getElementById("z").disabled = true;
   try {
     const a = await rpc("backshop_kamera_anfordern", { p_markt: st.markt });
     if (!a?.ok) throw new Error((a?.grund || "Die Kamera antwortet nicht") + ".");
-    warten("Die Kamera nimmt das Regal auf. Bitte nicht davor stehen.", new Date(new Date(a.angefordert_am) - 60000), true);
+    warten("Die Kamera wurde gefragt.", letzte ?? 0);
   } catch (e) { fehlerZeigen(e, standPruefen); }
 }
-function warten(text, ab, wunsch) {
-  const start = Date.now(), nr = zeigen(`<h1>Regal wird gezählt</h1><div class="kb-balken"><i id="b" data-w="2"></i></div><p id="t">${esc(text)}</p><p class="kb-leise">Das dauert etwa 3 Minuten. Du kannst solange weiterarbeiten.</p>`);
+// letzte = Nummer des Laufs vor dem Knopfdruck: fertig ist ein neuerer. undefined = der laufende Lauf der Kamera wird abgewartet
+function warten(text, letzte) {
+  const start = Date.now(), wunsch = letzte !== undefined, nr = zeigen(`<h1>Regal wird gezählt</h1><div class="kb-balken"><i id="b" data-w="2"></i></div><p id="t">${esc(text)}</p><p class="kb-leise">Das dauert etwa 3 Minuten. Sie können solange weiterarbeiten.</p>`);
   const takt = async () => {
     if (nr !== LAUF_NR) return;
     const s = (Date.now() - start) / 1000;
     document.getElementById("b").style.width = Math.min(96, 100 * (1 - Math.exp(-s / 90))) + "%";
     try {
-      const l = await standHolen(); if (nr !== LAUF_NR) return;
-      if (l && l.fertig && l.zeit >= ab) return uebernehmen(l);
-      if (wunsch) {
-        const k = await rpc("backshop_kamera_stand", { p_markt: st.markt }); if (nr !== LAUF_NR) return;
-        if (k?.fehler) return fehlerZeigen(new Error(k.meldung + "."), standPruefen);
-        if (k?.meldung && k.meldung !== "fertig") document.getElementById("t").textContent = k.meldung + ".";
-      }
+      const k = wunsch ? await rpc("backshop_kamera_stand", { p_markt: st.markt }) : null, l = await standHolen(); if (nr !== LAUF_NR) return;
+      if (l?.fertig && (!wunsch || l.id !== letzte || k?.meldung === "fertig")) return uebernehmen(l);
+      if (k?.fehler) return fehlerZeigen(new Error(k.meldung + "."), standPruefen);
+      if (k?.meldung && k.meldung !== "fertig") document.getElementById("t").textContent = k.meldung + ".";
     } catch (_) { /* naechste Runde */ }
     if (nr !== LAUF_NR) return;
     if (s > 480) return fehlerZeigen(new Error("Die Kamera hat nach 8 Minuten kein Ergebnis geliefert."), standPruefen);
@@ -169,8 +181,11 @@ function warten(text, ab, wunsch) {
 // Gefragt wird, sobald irgendetwas an der Belegung nicht eindeutig ist. Ueberspringen gibt es nicht, nur "Später".
 // Schildvergleich (18:23 "ja, bitte Schildvergleich"): Haengt seit der letzten Bestaetigung dasselbe Schild (f.schild "gleich"), gilt der bestaetigte
 // Artikel ohne Frage. Bei neuem Schild (f.schild "neu") wird immer gefragt, auch wenn die KI sich sicher ist. Ohne Angabe der Kamera gelten die Lesungen.
+// Mit Regalplan (f.plan) stehen die Fragen schon fest: anderer Artikel sicher am Schild gelesen, Fach nicht gezählt, Anzahl unsicher oder Fach noch nie
+// bestätigt (Steinfeld). Ein unlesbares oder neues Schild allein ist dann kein Grund (Benedikt 26.12.2026).
 function gruende(f) {
   if (f.hand) return [];
+  if (f.plan) return f.fragen.map(q => q.text);
   const g = [];
   if (f.schild === "neu") g.push("Dieses Schild ist neu oder wurde noch nie bestätigt.");
   if (f.fremd) { if (g.length) g.push("Bisher war das Fach nicht für unsere Ware."); return g; }
@@ -188,18 +203,50 @@ function gruende(f) {
   return g;
 }
 const klar = f => (f.fremd || !!f.sap_artnr) && !gruende(f).length;
-const allesKlar = f => klar(f) && (f.fremd || !f.zweit || f.zweit.hand || klar(f.zweit));
+const teileVon = f => [f, ...(f.mehr ?? (f.zweit ? [f.zweit] : []))];           // alle Artikel im Fach von links, der erste ist das Fach selbst
+const allesKlar = f => klar(f) && (f.fremd || teileVon(f).slice(1).every(t => t.hand || klar(t)));
+const gesamt = f => teileVon(f).reduce((a, t) => a + t.anzahl, 0);
+// Stück im Fach nach Verkaufsanteil aufteilen, gleiche Rechnung wie aufteilen() in der Funktion
+function verteilen(f, n) {
+  const l = teileVon(f), s = l.reduce((a, t) => a + (t.anteil || 0), 0), soll = l.map(t => n * (s > 0 ? (t.anteil || 0) / s : 1 / l.length));
+  l.forEach((t, i) => { t.anzahl = Math.floor(soll[i]); });
+  const folge = soll.map((x, i) => ({ i, r: x - Math.floor(x) })).sort((a, b) => b.r - a.r || a.i - b.i), rest = n - l.reduce((a, t) => a + t.anzahl, 0);
+  for (let k = 0; k < rest; k++) l[folge[k].i].anzahl++;
+}
 // Artikel, die fuer dieses Fach in Frage kommen: Lesungen, bisherige Belegung und Vorschlaege aus dem Hinweis der Funktion
 function kandidaten(f) {
+  if (f.plan) return f.gelesen && !f.hand && !f.mehr.length ? [{ sap_artnr: f.sap_artnr, bezeichnung: f.bezeichnung }, f.gelesen] : [];
   const nach = n => st.artikel.find(a => a.bezeichnung === n)?.sap_artnr;
   const vor = /in Frage kommen: ([^-]+)/.exec(f.hinweis || "");
   const nr = [f.sap_artnr, f.sap_a, f.sap_b, f.sap_c, nach(f.belegung_alt), ...(vor ? vor[1].split(",").map(x => nach(x.trim())) : [])];
   return [...new Set(nr.filter(Boolean).map(String))].map(n => st.artikel.find(a => a.sap_artnr === n)).filter(Boolean).slice(0, 4);
 }
+// Fächer nach dem Regalplan. null = die Funktion oder die Datenbank kennt ihn noch nicht, dann gilt der bisherige Ablauf
+async function planHolen(l) {
+  try { const a = await ruf("/functions/v1/backempfehlung-kamera", { markt: st.markt, belegung: true, lauf: l.id }); return a.regalplan ? a : null; }
+  catch (e) { if (/^bilder: \[/.test(e.message)) return null; throw e; }
+}
+function planUebernehmen(l, p, artikel) {
+  const imPlan = new Map(p.artikel.map(a => [a.artnr, a.name])), da = new Set(uebersicht(l).map(b => b.modul));
+  st.plan = true; st.regal = {};
+  st.artikel = [...p.artikel.map(a => ({ sap_artnr: a.artnr, bezeichnung: a.name, gtin: a.plu })), ...artikel.filter(a => !imPlan.has(a.sap_artnr))];       // Regalplan zuerst
+  if (!l.empfehlung) {
+    for (const b of uebersicht(l)) if (b.stand) st.regal[b.modul] = kennungZeit(b.stand);
+    for (const x of [1, 2, 3]) if (!da.has(x)) st.regal[x] = null;
+  }
+  st.faecher = p.faecher.map(f => ({ ...f, ...(f.teile[0] || {}), zweit: null, ware: f.ware || [], mehr: f.teile.slice(1).map(t => ({ ...t, lesung: "bestaetigt" })), hand: false, nicht: [],
+    fragen: f.modul in st.regal ? f.fragen.filter(q => !["nicht_gezaehlt", "anzahl"].includes(q.art)) : f.fragen }));                                          // verdecktes Regalteil: die Zahlen werden im Ganzen gefragt
+}
 async function uebernehmen(l) {
   const nr = zeigen(`<h1>Einen Moment …</h1>`);
   try {
     const mk = encodeURIComponent(st.markt);
+    const p = await planHolen(l); if (nr !== LAUF_NR) return;
+    st.lauf = l; st.plan = false;
+    if (p) {
+      const artikel = await ruf(`/rest/v1/backshop_artikel?markt=eq.${mk}&select=sap_artnr,bezeichnung,gtin&order=bezeichnung`); if (nr !== LAUF_NR) return;
+      planUebernehmen(l, p, artikel); return fragenStellen();
+    }
     const [artikel, belegung] = await Promise.all([ruf(`/rest/v1/backshop_artikel?markt=eq.${mk}&select=sap_artnr,bezeichnung,gtin&order=bezeichnung`), ruf(`/rest/v1/backshop_fach?markt=eq.${mk}&select=modul,reihe,spalte,sap_artnr,bezeichnung,schild_text,preis,quelle,bestaetigt,stand`)]);
     // letzter bestaetigter Lauf: kennt den zweiten Artikel je Fach, backshop_fach merkt sich nur den ersten
     const [davor] = await ruf(`/rest/v1/backshop_foto?markt=eq.${mk}&id=lt.${l.id}&empfehlung=not.is.null&order=id.desc&limit=1&select=aufgenommen_am,zaehlung`);
@@ -224,10 +271,13 @@ async function uebernehmen(l) {
     if (!l.empfehlung) schildAbgleich(liste, l, belegung, davor);
     st.faecher = liste.sort((a, b) => a.modul - b.modul || a.reihe - b.reihe || a.spalte - b.spalte);
     if (l.empfehlung) st.regal = {};                                   // schon einmal beantwortet
-    // Reihenfolge wie man davor steht: Regal fuer Regal, erst das verdeckte Teil im Ganzen, dann die einzelnen Faecher
-    st.fragen = [1, 2, 3].flatMap(x => [...(x in st.regal ? [{ regal: x }] : []), ...st.faecher.filter(f => f.modul === x && !allesKlar(f)).map(f => ({ fach: f }))]);
-    st.frage = 0; frageZeigen();
+    fragenStellen();
   } catch (e) { if (nr === LAUF_NR) fehlerZeigen(e, standPruefen); }
+}
+function fragenStellen() {
+  // Reihenfolge wie man davor steht: Regal fuer Regal, erst das verdeckte Teil im Ganzen, dann die einzelnen Faecher
+  st.fragen = [1, 2, 3].flatMap(x => [...(x in st.regal ? [{ regal: x }] : []), ...st.faecher.filter(f => f.modul === x && !allesKlar(f)).map(f => ({ fach: f }))]);
+  st.frage = 0; frageZeigen();
 }
 function schildAbgleich(liste, l, belegung, davor) {
   for (const b of uebersicht(l)) for (const [k, seit] of Object.entries(b.schild_seit || {})) {
@@ -259,9 +309,9 @@ function regalFrage(x) {
   const z = st.regal[x], liste = st.faecher.filter(f => f.modul === x);
   zeigen(`${fortschritt()}<h1>Regal ${x} (${REGAL[x]}): Was liegt noch drin?</h1>
     <div class="kb-meldung">${z ? `Das Regal war verdeckt. Die Zahlen sind von ${uhr(z)} Uhr.` : "Das Regal war verdeckt, es gibt keine Zahlen."} Bitte kurz hinsehen und anpassen.</div>
-    <div class="kb-gitter">${liste.map((f, i) => `<div class="kb-fach ${f.fremd ? "weg" : ""}">${f.fremd ? "Fremdware / nicht genutzt" : `<b id="n${i}">${f.anzahl}</b>${kurz(f.bezeichnung || f.schild_text || "Artikel unbekannt")}<div class="kb-pm"><button class="kb-k" data-i="${i}" data-d="-1" aria-label="weniger">−</button><button class="kb-k" data-i="${i}" data-d="1" aria-label="mehr">+</button></div>`}</div>`).join("")}</div>
+    <div class="kb-gitter">${liste.map((f, i) => `<div class="kb-fach ${f.fremd ? "weg" : ""}">${f.fremd ? fremdText(f) : `<b id="n${i}">${f.plan ? gesamt(f) : f.anzahl}</b>${f.plan ? teileVon(f).map(t => kurz(t.bezeichnung)).join(" / ") : kurz(f.bezeichnung || f.schild_text || "Artikel unbekannt")}<div class="kb-pm"><button class="kb-k" data-i="${i}" data-d="-1" aria-label="weniger">−</button><button class="kb-k" data-i="${i}" data-d="1" aria-label="mehr">+</button></div>`}</div>`).join("")}</div>
     <button class="kb-k haupt" id="w">Stimmt, weiter</button>`);
-  m.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const f = liste[b.dataset.i]; f.anzahl = Math.max(0, f.anzahl + +b.dataset.d); document.getElementById("n" + b.dataset.i).textContent = f.anzahl; });
+  m.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const f = liste[b.dataset.i], n = Math.max(0, (f.plan ? gesamt(f) : f.anzahl) + +b.dataset.d); if (f.plan) verteilen(f, n); else f.anzahl = n; document.getElementById("n" + b.dataset.i).textContent = n; });
   an("w", () => { for (const f of liste) if (klar(f)) f.hand = true; naechste(); });
 }
 const norm = s => String(s || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]/g, "");
@@ -272,11 +322,13 @@ function suchen(t) {
 }
 // Ein Fach klaeren. o.frage = Teil der Abfrage (Fortschritt, "Später"), sonst aus der Uebersicht ("Zurück"). o.suche = Artikel per Suche waehlen (0 oder 1 = zweiter Artikel)
 function fachFrage(f, weiter, o = {}) {
+  if (o.aendern) return artikelAendern(f, weiter, o);
+  if (f.fremd && f.ware?.length && o.suche == null) return lieferFrage(f, weiter, o);
   const pfad = (st.lauf.bilder.find(b => b.fach && b.modul === f.modul && b.reihe === f.reihe && b.spalte === f.spalte) || st.lauf.bilder.find(b => !b.fach && b.modul === f.modul && b.reihe === f.reihe && b.spalte === f.spalte) || {}).pfad;
-  const teile = f.zweit ? [f, f.zweit] : [f], kand = f.zweit ? [] : kandidaten(f);
+  const teile = teileVon(f), kand = teile.length > 1 ? [] : kandidaten(f), nurZahl = !!f.plan && f.fragen.every(q => ["nicht_gezaehlt", "anzahl"].includes(q.art));
   const ziel = o.suche ?? teile.findIndex(t => !t.sap_artnr), suche = o.suche != null || f.fremd || (ziel >= 0 && !kand.length);
   const warum = [...new Set(teile.flatMap(gruende))], name = t => kurz(t.bezeichnung);
-  const titel = suche || kand.length > 1 || !f.sap_artnr ? "Was liegt in diesem Fach?" : warum.length ? `Ist das ${teile.map(name).join(" und ")}?` : "Wie viele liegen drin?";
+  const titel = suche || kand.length > 1 || !f.sap_artnr ? "Was liegt in diesem Fach?" : warum.length && !nurZahl ? f.plan && teile.length > 1 ? `Liegen hier ${teile.map(name).join(", ").replace(/, ([^,]*)$/, " und $1")}?` : `Ist das ${teile.map(name).join(" und ")}?` : "Wie viele liegen drin?";
   const zaehler = (t, i) => `<div class="kb-zahl"><button class="kb-k" data-t="${i}" data-d="-1" aria-label="weniger">−</button><output id="n${i}">${t.anzahl}</output><button class="kb-k" data-t="${i}" data-d="1" aria-label="mehr">+</button></div>`;
   zeigen(`${o.frage ? fortschritt() : ""}<h1>${titel}</h1>
     <p class="kb-leise">${ort(f)}${f.schild_text ? ` · Schild: ${esc(f.schild_text)}` : ""}${f.preis != null ? ` · ${Number(f.preis).toFixed(2).replace(".", ",")} €` : ""}</p>
@@ -284,26 +336,31 @@ function fachFrage(f, weiter, o = {}) {
     <div class="kb-karte"><img class="kb-bild" id="bild" alt="Fach">
     ${suche ? `<input type="text" id="such" placeholder="Name oder Nummer eingeben" autocomplete="off" aria-label="Artikel suchen"><div class="kb-treffer" id="treffer"></div>`
       : (kand.length > 1 || !f.sap_artnr ? `<div class="kb-treffer">${kand.map((a, i) => `<button class="kb-k kb-kand" data-c="${i}" aria-pressed="${a.sap_artnr === f.sap_artnr}">${kurz(a.bezeichnung)}</button>`).join("")}</div>` : "")
-        + teile.map((t, i) => (teile.length > 1 || !warum.length ? `<p><b>${name(t)}</b></p>` : "") + zaehler(t, i)).join("")}</div>
+        + teile.map((t, i) => (teile.length > 1 || !warum.length || nurZahl ? `<p><b>${name(t)}</b></p>` : "") + zaehler(t, i)).join("")}</div>
     ${suche ? "" : `<button class="kb-k haupt" id="ja"${teile.some(t => !t.sap_artnr) ? " disabled" : ""}>Stimmt</button>`}
-    <div class="kb-zwei">${suche ? "" : `<button class="kb-k" id="leer"${teile.some(t => !t.sap_artnr) ? " disabled" : ""}>Fach ist leer</button>` + teile.map((t, i) => `<button class="kb-k" data-a="${i}">Anderer Artikel${teile.length > 1 ? ` statt ${name(t)}` : ""}</button>`).join("")}
-    <button class="kb-k" id="fremd">Fremdware oder nicht genutzt</button>
+    <div class="kb-zwei">${suche ? "" : `<button class="kb-k" id="leer"${teile.some(t => !t.sap_artnr) ? " disabled" : ""}>Fach ist leer</button>` + (f.plan ? `<button class="kb-k" id="aendern">Artikel ändern</button>` : teile.map((t, i) => `<button class="kb-k" data-a="${i}">Anderer Artikel${teile.length > 1 ? ` statt ${name(t)}` : ""}</button>`).join(""))}
+    ${f.plan && !suche ? "" : `<button class="kb-k" id="fremd">Fremdware oder nicht genutzt</button>`}
     ${o.suche != null || !o.frage ? `<button class="kb-k" id="weg">Zurück</button>` : `${st.frage ? `<button class="kb-k" id="vor">Vorige Frage</button>` : ""}${st.frage < st.fragen.length - 1 ? `<button class="kb-k" id="spaeter">Später fragen</button>` : ""}`}</div>`);
   const $ = id => document.getElementById(id), neu = x => fachFrage(f, weiter, { frage: o.frage, ...x });
   bildLaden($("bild"), pfad);
-  const fertig = () => { for (const t of teile) t.hand = true; weiter(); };
+  const verneint = () => { if (f.plan && f.gelesen && !teileVon(f).some(t => t.sap_artnr === f.gelesen.sap_artnr)) f.nicht = [f.gelesen.sap_artnr]; };   // dasselbe Schild beim nächsten Mal nicht wieder fragen
+  const fertig = () => { for (const t of teile) t.hand = true; verneint(); weiter(); };
   const setzen = (t, a) => { Object.assign(t, { sap_artnr: a.sap_artnr, bezeichnung: a.bezeichnung }); f.fremd = false; if (f.lesung === "fremd") f.lesung = "unsicher"; };
-  an("fremd", () => { Object.assign(f, { fremd: true, sap_artnr: null, bezeichnung: "Fremdware", anzahl: 0, zweit: null, hand: true }); weiter(); });
+  if ($("fremd")) an("fremd", () => { Object.assign(f, { fremd: true, sap_artnr: null, bezeichnung: "Fremdware", anzahl: 0, zweit: null, hand: true }); if (f.plan) f.mehr = f.ware = []; verneint(); weiter(); });
+  if ($("aendern")) an("aendern", () => neu({ aendern: true }));
   if ($("weg")) an("weg", () => o.suche != null ? neu({}) : weiter());
   if ($("vor")) an("vor", () => { st.frage--; frageZeigen(); });
   if ($("spaeter")) an("spaeter", () => { st.fragen.push(st.fragen.splice(st.frage, 1)[0]); frageZeigen(); });
   if (suche) {
     const s = $("such"), t = $("treffer");
     s.oninput = () => {
-      const l = suchen(s.value);
+      const l = f.plan && f.gelesen && !norm(s.value) ? [f.gelesen] : suchen(s.value);
       t.innerHTML = l.map((a, i) => `<button class="kb-k" data-n="${i}">${kurz(a.bezeichnung)}</button>`).join("") || (norm(s.value).length > 1 ? "<p>Kein Artikel gefunden.</p>" : "");
-      t.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { const x = teile[Math.max(0, ziel)]; setzen(x, l[b.dataset.n]); x.hand = true; neu({}); });
+      t.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { 
+        if (o.suche >= teile.length) f.mehr.push({ anzahl: 0, anteil: 0, lesung: "bestaetigt" });                                 // noch ein Artikel im Fach
+        const x = teileVon(f)[Math.max(0, ziel)]; setzen(x, l[b.dataset.n]); x.hand = true; neu({}); });
     };
+    if (f.plan) s.oninput();
     return;
   }
   m.querySelectorAll("[data-c]").forEach(b => b.onclick = () => {
@@ -315,12 +372,46 @@ function fachFrage(f, weiter, o = {}) {
   an("leer", () => { for (const t of teile) t.anzahl = 0; fertig(); });
 }
 
+// Mit Regalplan: welche Artikel liegen in diesem Fach? Eigene Ansicht, damit die Frage selbst wenige Tasten hat
+function artikelAendern(f, weiter, o) {
+  const teile = teileVon(f), neu = x => fachFrage(f, weiter, { frage: o.frage, ...x });
+  zeigen(`${o.frage ? fortschritt() : ""}<h1>Was liegt in diesem Fach?</h1><p class="kb-leise">${ort(f)}</p>
+    ${teile.map((t, i) => `<div class="kb-karte"><b>${kurz(t.bezeichnung)}</b><div class="kb-zwei"><button class="kb-k" data-a="${i}">Anderer Artikel</button>${teile.length > 1 ? `<button class="kb-k" data-weg="${i}">Liegt nicht hier</button>` : ""}</div></div>`).join("")}
+    <div class="kb-zwei">${teile.length < 6 ? `<button class="kb-k" data-a="${teile.length}">Noch ein Artikel im Fach</button>` : ""}<button class="kb-k" id="fremd">Fremdware oder nicht genutzt</button><button class="kb-k" id="weg">Zurück</button></div>`);
+  m.querySelectorAll("[data-a]").forEach(b => b.onclick = () => neu({ suche: +b.dataset.a }));
+  m.querySelectorAll("[data-weg]").forEach(b => b.onclick = () => {
+    const n = gesamt(f), l = teile.filter((_, i) => i !== +b.dataset.weg).map(({ sap_artnr, bezeichnung, anteil }) => ({ sap_artnr, bezeichnung, anteil }));
+    Object.assign(f, l[0], { mehr: l.slice(1).map(t => ({ ...t, anzahl: 0, lesung: "bestaetigt" })), hand: true }); verteilen(f, n); neu({});
+  });
+  an("fremd", () => { Object.assign(f, { fremd: true, sap_artnr: null, bezeichnung: "Fremdware", anzahl: 0, mehr: [], ware: [], hand: true, nicht: f.gelesen ? [f.gelesen.sap_artnr] : [] }); weiter(); });
+  an("weg", () => neu({}));
+}
+// Fach mit Ware, die die Bäckerei liefert (Benedikt 26.12.2026): nicht zählen, nur bestätigen oder Artikel ändern
+const fremdText = f => f.ware?.length ? "Ware der Bäckerei: " + f.ware.map(a => kurz(a.bezeichnung)).join(" / ") : "Fremdware / nicht genutzt";
+function lieferFrage(f, weiter, o) {
+  zeigen(`${o.frage ? fortschritt() : ""}<h1>Liegt hier Ware der Bäckerei: ${f.ware.map(a => kurz(a.bezeichnung)).join(", ").replace(/, ([^,]*)$/, " und $1")}?</h1><p class="kb-leise">${ort(f)}</p>
+    ${gruende(f).length ? `<div class="kb-meldung">${gruende(f).map(esc).join(" ")}</div>` : ""}<p class="kb-leise">Diese Ware wird geliefert und nicht hier gebacken. Sie müssen sie nicht zählen.</p>
+    <img class="kb-bild" id="bild" alt="Fach"><button class="kb-k haupt kb-ab" id="ja">Stimmt</button>
+    <div class="kb-zwei"><button class="kb-k" id="aendern">Artikel ändern</button>${!o.frage ? `<button class="kb-k" id="weg">Zurück</button>` : `${st.frage ? `<button class="kb-k" id="vor">Vorige Frage</button>` : ""}${st.frage < st.fragen.length - 1 ? `<button class="kb-k" id="spaeter">Später fragen</button>` : ""}`}</div>`);
+  bildLaden(document.getElementById("bild"), (st.lauf.bilder.find(b => !b.fach && b.modul === f.modul && b.reihe === f.reihe && b.spalte === f.spalte) || {}).pfad);
+  an("ja", () => { f.hand = true; if (f.gelesen) f.nicht = [f.gelesen.sap_artnr]; weiter(); });
+  an("aendern", () => fachFrage(f, weiter, { frage: o.frage, suche: 0 }));
+  if (!o.frage) an("weg", weiter);
+  if (document.getElementById("vor")) an("vor", () => { st.frage--; frageZeigen(); });
+  if (document.getElementById("spaeter")) an("spaeter", () => { st.fragen.push(st.fragen.splice(st.frage, 1)[0]); frageZeigen(); });
+}
+
 // ---- 5 Uebersicht: ein Blick, dann backen ---------------------------------------------
+function planHinweis() {
+  if (!st.plan) return "";
+  const n = st.faecher.filter(f => !f.fremd && !f.hand && f.schild_ok === false).length;
+  return (n ? ` Bei ${n} ${n === 1 ? "Fach" : "Fächern"} war das Schild nicht lesbar, dort gilt der Regalplan.` : "") + (st.faecher.some(f => f.mehr.length) ? " Liegen mehrere Artikel in einem Fach, ist die Zahl nach dem Verkauf aufgeteilt." : "");
+}
 function pruefen() {
-  zeigen(`<h1>Stimmen die Zahlen?</h1><p class="kb-leise">Bild von ${uhr(st.lauf.zeit)} Uhr. Falsche Zahl: Fach antippen.</p>
+  zeigen(`<h1>Stimmen die Zahlen?</h1><p class="kb-leise">Bild von ${uhr(st.lauf.zeit)} Uhr. Falsche Zahl: Fach antippen.${planHinweis()}</p>
     <button class="kb-k haupt" data-back>Backliste anzeigen</button>
     ${[1, 2, 3].map(x => `<h2>Regal ${x} (${REGAL[x]})</h2><div class="kb-gitter">${st.faecher.map((f, i) => f.modul !== x ? "" :
-      `<button class="kb-fach ${f.fremd ? "weg" : klar(f) ? "" : "offen"}" data-f="${i}">${f.fremd ? "Fremdware / nicht genutzt" : `<b>${f.zweit ? f.anzahl + " + " + f.zweit.anzahl : f.anzahl}</b>${kurz(f.bezeichnung || f.schild_text || "Artikel unbekannt")}${f.zweit ? " / " + kurz(f.zweit.bezeichnung || "?") : ""}`}</button>`).join("")}</div>`).join("")}
+      `<button class="kb-fach ${f.fremd ? "weg" : klar(f) ? "" : "offen"}" data-f="${i}">${f.fremd ? fremdText(f) : f.plan ? `<b>${gesamt(f)}</b>${teileVon(f).map(t => (f.mehr.length ? `${t.anzahl} × ` : "") + kurz(t.bezeichnung)).join("<br>")}` : `<b>${f.zweit ? f.anzahl + " + " + f.zweit.anzahl : f.anzahl}</b>${kurz(f.bezeichnung || f.schild_text || "Artikel unbekannt")}${f.zweit ? " / " + kurz(f.zweit.bezeichnung || "?") : ""}`}</button>`).join("")}</div>`).join("")}
     <button class="kb-k haupt" data-back>Backliste anzeigen</button>`);
   m.querySelectorAll("[data-f]").forEach(b => b.onclick = () => fachFrage(st.faecher[b.dataset.f], pruefen));
   m.querySelectorAll("[data-back]").forEach(b => b.onclick = rechnen);
@@ -332,11 +423,17 @@ async function rechnen() {
   const zaehlung = [];
   for (const f of st.faecher) {
     const o = { modul: f.modul, reihe: f.reihe, spalte: f.spalte };
+    if (f.plan) {   // je Artikel eine Zeile. teil 2 = weiterer Artikel im Fach (kennt auch meinMarkt), pos = Stelle von links, hand = am Tablet beantwortet
+      if (f.fremd) zaehlung.push({ ...o, sap_artnr: null, bezeichnung: f.bezeichnung, schild_text: f.schild_text, anzahl: 0, bestaetigt: klar(f), fremd: true, artikel: f.ware.map(a => a.sap_artnr), hand: f.hand, nicht: f.nicht });
+      else teileVon(f).forEach((t, i, l) => zaehlung.push({ ...o, ...(i ? { teil: 2 } : { schild_text: f.schild_text, preis: f.preis, anzahl_fach: gesamt(f), nicht: f.nicht }), pos: i + 1, sap_artnr: t.sap_artnr, bezeichnung: t.bezeichnung, anzahl: t.anzahl,
+        bestaetigt: klar(f), hand: l.some(x => x.hand) }));
+      continue;
+    }
     zaehlung.push({ ...o, sap_artnr: f.fremd ? null : f.sap_artnr, bezeichnung: f.bezeichnung, schild_text: f.schild_text, preis: f.preis, anzahl: f.fremd ? 0 : f.anzahl, bestaetigt: klar(f), fremd: !!f.fremd });
     if (!f.fremd && f.zweit?.sap_artnr) zaehlung.push({ ...o, teil: 2, sap_artnr: f.zweit.sap_artnr, bezeichnung: f.zweit.bezeichnung, schild_text: f.zweit.schild_text, preis: f.zweit.preis, anzahl: f.zweit.anzahl, bestaetigt: klar(f.zweit) });
   }
   try {
-    const e = await ruf("/functions/v1/backempfehlung-kamera", { markt: st.markt, empfehlung_fuer: st.lauf.id, zaehlung, von: VON, bis: st.bis });
+    const e = await ruf("/functions/v1/backempfehlung-kamera", { markt: st.markt, empfehlung_fuer: st.lauf.id, zaehlung, von: VON, bis: st.bis, ...(st.plan ? { regalplan: true } : {}) });
     if (nr === LAUF_NR) listeZeigen(e);
   } catch (e) { if (nr === LAUF_NR) fehlerZeigen(e, /nichts mehr fertig/.test(e.message) ? bisFragen : rechnen); }
 }

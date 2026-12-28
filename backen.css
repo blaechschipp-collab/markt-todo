@@ -17,6 +17,9 @@
 .kb-k small{display:block;font-weight:500;font-size:16px}
 .kb-k.haupt small{color:#1c3350}
 .kb-ab{margin-top:14px}
+.kb-wahlbild{display:grid;gap:14px;margin-top:12px}
+.kb-wahlbild .kb-k{min-height:104px;font-size:24px}
+.kb-k em{display:block;width:max-content;margin:0 auto 6px;padding:2px 12px;border-radius:20px;background:#06172a;color:var(--gelb);font-style:normal;font-size:15px}
 .kb-wahl{display:grid;gap:14px}
 .kb-wahl .kb-k{background:var(--karte);border-left:6px solid var(--gelb);min-height:92px;text-align:left;padding-left:22px;font-family:"Barlow Condensed",Barlow,sans-serif;font-size:32px;line-height:1.1}
 .kb-wahl small{font-family:Barlow,sans-serif;color:var(--matt)}

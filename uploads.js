@@ -470,6 +470,13 @@ async function zeigeEinstellungen(H, ort, zeig, aktuell) {
             h('tbody', {}, liste(farben.artikel).map((a) => h('tr', {}, h('td', {}, name(a.farbe)), h('td', {}, a.artnr), h('td', {}, (a.name || '–') + (a.bestellartikel ? '' : ' (Verkaufsnummer)'))))))))));
     }
   }
+
+  /* Backshop – Verkaufsartikel ohne Regalplatz und Fachbelegung (backshop_plan.js): offene Fragen stehen oben */
+  try {
+    const bp = await import('./backshop_plan.js'), karten = await bp.karten(H, markt, aktuell);
+    if (!aktuell()) return;
+    teile.splice(1, 0, ...karten);
+  } catch (x) { if (x && x.art === 'sitzung') return; /* ohne diese Karte bleibt die Seite wie bisher */ }
   zeig(teile);
 }
 

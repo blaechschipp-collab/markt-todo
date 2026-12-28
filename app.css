@@ -657,3 +657,12 @@ button.flaeche:hover { border-color: #fff; }
 .zutun-akt-kopf { margin: 14px 0 8px; font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .gelb-kasten .zutun-akt { flex: none; min-height: 56px; margin-top: 6px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--dunkel); color: #fff; }
 .zutun-akt-tag { flex: none; min-width: 64px; font-family: var(--eng); font-size: 24px; font-weight: 700; color: var(--gelb); }
+
+/* Backshop: Regalplatz zuordnen (backshop_plan.js) */
+.bp-frage { align-items: flex-start; }
+.bp-frage > div { flex: 1 1 320px; }
+.bp-felder { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.bp-felder .feld { flex: 1 1 220px; min-width: 0; margin: 0; }
+.bp-felder .bp-stueck { flex: 0 0 130px; }
+.bp-felder select, .bp-felder input { width: 100%; min-height: 48px; }
+.bp-felder .knopf { min-height: 48px; }

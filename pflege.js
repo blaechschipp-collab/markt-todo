@@ -10,7 +10,8 @@ const TAG_KURZ = { Montag: 'Mo', Dienstag: 'Di', Mittwoch: 'Mi', Donnerstag: 'Do
 const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 const PRIO_NEU = ['hoch', 'mittel', 'niedrig'], PRIO_ALLE = ['hoch', 'mittel', 'niedrig', 'info'];
 export const THEMEN = { aufgabe: 'Aufgabe: Haken zurückgenommen', aufgabe_geloescht: 'Aufgabe gelöscht', aufgabe_geaendert: 'Aufgabe geändert',
-  werbung: 'Werbung: Haken zurückgenommen', neg: 'Negativer Bestand: zurückgenommen', dispo: 'Dispo: zurückgenommen', bev: 'Bevorratung: zurückgenommen' };
+  werbung: 'Werbung: Haken zurückgenommen', neg: 'Negativer Bestand: zurückgenommen', dispo: 'Dispo: zurückgenommen', bev: 'Bevorratung: zurückgenommen',
+  backshop_fach: 'Backshop: Fach am Tablet geändert', backshop_verkauf: 'Backshop: Regalplatz geändert' };
 
 const merk = { markt: '', bereich: '', suche: '', anzahl: 100, thema: '' };
 
@@ -76,6 +77,8 @@ export function vorherText(e) {
     if (n.von) aus.push('Zeitraum vorher: ' + dat(x.start_date) + (x.end_date && x.end_date !== x.start_date ? ' – ' + dat(x.end_date) : '') + ' – jetzt: ' + dat(n.von) + (n.bis && n.bis !== n.von ? ' – ' + dat(n.bis) : ''));
     return aus.length ? aus : ['geändert'];
   }
+  if (e.thema === 'backshop_fach' && v && v.fach) return ['vorher: ' + (v.fach.fremd ? 'Fremdware' : (v.fach.artikel || []).map((a) => a.name).join(' · ') || '–')];
+  if (e.thema === 'backshop_verkauf' && v && v.zuordnung) return ['vorher: ' + (v.zuordnung.antwort === 'platz' ? 'Regal ' + v.zuordnung.regal + ', Platz ' + v.zuordnung.platz : 'nicht im Backshop-Regal')];
   /* Haken zurückgenommen: wer hatte wann bestätigt */
   return liste.slice(0, 5).map((x) => {
     const wer = x.done_by || x.erledigt_von || x.von || x.abgehakt_von || '', am = zeitKurz(x.done_at || x.erledigt_am || x.ticked_at || x.abgehakt_am || x.am || '');
