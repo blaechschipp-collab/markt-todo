@@ -111,13 +111,20 @@ function marktFragen() {
   zeigen(`<h1>In welchem Markt sind Sie?</h1><div class="kb-wahl">${Object.keys(SCHLUSS).map(k => `<button class="kb-k" data-k="${k}">${k}</button>`).join("")}</div>`);
   m.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { st.markt = b.dataset.k; bisFragen(); });
 }
+// Benedikt 28.12.2026 13:34: "wir lassen zukünftig Aufsetzen bis um 12 Uhr. Backen um 11 Uhr für bis 16 Uhr und um 15 Uhr für bis 21/20 Uhr."
+// Die Frage "bis wann" entfällt damit, die Uhrzeit entscheidet. Die andere Zeit bleibt auf der Backliste wählbar.
 // Ware ist eine Stunde nach dem Backen im Regal: unter zwei Stunden lohnt es nicht, bis Ladenschluss reicht gut eine
-const bisWahl = () => [12, 16, SCHLUSS[st.markt]].filter(b => b * 60 - jetzt().getHours() * 60 - jetzt().getMinutes() >= (b === SCHLUSS[st.markt] ? 75 : 120) && b > jetzt().getHours() + 1);
-function bisFragen() {
+const AUFSETZEN_BIS = 10;                                              // Uhr: vorher gilt der Aufsetzplan, ab dann wird für 11 Uhr gerechnet
+const bisWahl = () => [16, SCHLUSS[st.markt]].filter(b => b * 60 - jetzt().getHours() * 60 - jetzt().getMinutes() >= (b === SCHLUSS[st.markt] ? 75 : 121) && b > jetzt().getHours() + 1);
+function bisFragen(trotzdem) {
   const w = bisWahl();
   if (!w.length) { zeigen(`<div class="kb-meldung">Heute wird nichts mehr rechtzeitig fertig. Um ${SCHLUSS[st.markt]} Uhr ist Ladenschluss.</div>`); return; }
-  zeigen(`<h1>Bis wann soll die Ware reichen?</h1><div class="kb-wahl">${w.map(b => `<button class="kb-k" data-b="${b}">bis ${b} Uhr${b === SCHLUSS[st.markt] ? "<small>Ladenschluss</small>" : ""}</button>`).join("")}</div>`);
-  m.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { st.bis = +b.dataset.b; standPruefen(); });
+  if (trotzdem !== true && jetzt().getHours() < AUFSETZEN_BIS) {
+    zeigen(`<h1>Morgens gilt der Aufsetzplan</h1><div class="kb-meldung">Die aufgesetzten Bleche reichen bis 12 Uhr. Gebacken wird wieder um 11 Uhr für bis 16 Uhr und um 15 Uhr für bis ${SCHLUSS[st.markt]} Uhr.</div>
+      <button class="kb-k" id="jetzt">Trotzdem jetzt rechnen</button>`);
+    return an("jetzt", () => bisFragen(true));
+  }
+  st.bis = w[0]; standPruefen();                                       // bis 14 Uhr: 16 Uhr, danach Ladenschluss
 }
 
 // ---- 3 Kamerastand -------------------------------------------------------------
@@ -143,7 +150,7 @@ async function standPruefen() {
     const z = weg ? "" : bild ? knopf("z", !altErst, "Neuestes Bild verwenden", `von ${uhr(bild)} Uhr (${seit(bild)}), wird jetzt gezählt, dauert etwa 3 Minuten`)
       : knopf("z", !altErst, "Regal neu aufnehmen", "dauert etwa 4 Minuten, bitte nicht vor dem Regal stehen");
     const text = weg ? "Die Kamera ist gerade nicht erreichbar." : !l ? "Heute wurde noch kein Bild berechnet." : l.gebacken ? `Seit dem berechneten Bild (${uhr(l.zeit)} Uhr) wurde schon gebacken.` : !alt ? `Das letzte berechnete Bild ist von ${uhr(l.zeit)} Uhr.` : "";
-    zeigen(`<h1>${a && z ? "Mit welchem Bild rechnen?" : "Stand der Kamera"}</h1>${text ? `<div class="kb-meldung">${text}</div>` : ""}
+    zeigen(`<h1>${a && z ? "Mit welchem Bild rechnen?" : "Stand der Kamera"}</h1><p class="kb-leise">Backen für bis ${st.bis} Uhr</p>${text ? `<div class="kb-meldung">${text}</div>` : ""}
       <div class="kb-wahlbild">${altErst ? a + z : z + a}</div>${weg ? `<div class="kb-ab"><button class="kb-k" id="w">Noch einmal prüfen</button></div>` : ""}`);
     if (z) an("z", () => anfordern(l?.id)); if (a) an("alt", () => uebernehmen(alt)); if (weg) an("w", standPruefen);
   } catch (e) { if (nr === LAUF_NR) fehlerZeigen(e, standPruefen); }
