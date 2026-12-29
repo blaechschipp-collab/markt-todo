@@ -101,19 +101,25 @@ export function linienSvg(reihen, beschriftung, titel, einheit) {
 export const zurVorwoche = (werte) => werte.map((v, i) => (i && werte[i - 1] ? 100 * (v - werte[i - 1]) / werte[i - 1] : 0));
 
 /* Balken des Wochenmusters: Tageswert (braun Aufbau, grün Abbau), blass dahinter, was noch im Regal steht */
-export function musterSvg(a, maxSpanne) {
+export function musterSvg(a, maxSpanne, geld) {
+  const euro_ = geld || euro;
   const n = a.tage, sp = 30, h = 44, B = n * sp, maxLauf = Math.max(1, ...a.lauf.map((v) => Math.abs(v))), ms = Math.max(1, maxSpanne || 1);
   let s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + B + ' ' + (h + 16) + '" class="zl-muster" role="img" aria-label="Wochenverlauf ' + sicher(a.abteilung) + '">';
   a.mittel.forEach((v, i) => {
     const hoehe = Math.max(2, Math.round(Math.min(1, Math.abs(v || 0) / ms) * h)), lh = Math.max(1, Math.round(Math.min(1, Math.abs(a.lauf[i]) / maxLauf) * h));
-    s += '<rect x="' + (i * sp + 3) + '" y="' + (h - lh) + '" width="' + (sp - 6) + '" height="' + lh + '" rx="2" fill="' + (a.lauf[i] > 0 ? '#5a4326' : '#1f4a3a') + '"><title>noch im Regal: ' + sicher(euro(a.lauf[i])) + '</title></rect>';
-    s += '<rect x="' + (i * sp + 10) + '" y="' + (h - hoehe) + '" width="' + (sp - 20) + '" height="' + hoehe + '" rx="2" fill="' + ((v || 0) >= 0 ? '#f0a050' : '#6ee7a0') + '"><title>' + WT[i] + ': ' + sicher(euro(v)) + '</title></rect>';
+    s += '<rect x="' + (i * sp + 3) + '" y="' + (h - lh) + '" width="' + (sp - 6) + '" height="' + lh + '" rx="2" fill="' + (a.lauf[i] > 0 ? '#5a4326' : '#1f4a3a') + '"><title>noch im Regal: ' + sicher(euro_(a.lauf[i])) + '</title></rect>';
+    s += '<rect x="' + (i * sp + 10) + '" y="' + (h - hoehe) + '" width="' + (sp - 20) + '" height="' + hoehe + '" rx="2" fill="' + ((v || 0) >= 0 ? '#f0a050' : '#6ee7a0') + '"><title>' + WT[i] + ': ' + sicher(euro_(v)) + '</title></rect>';
     s += '<text x="' + (i * sp + sp / 2) + '" y="' + (h + 13) + '" class="zl-achse" text-anchor="middle">' + WT[i] + '</text>';
   });
   return s + '</svg>';
 }
 /* Top/Flop: was groß und was klein in der Zeile steht (MEP_TF_KENNZAHLEN) */
-export function tfWert(x, kennzahl, mass) {
+export function tfWert(x, kennzahl, mass, ohne) {
+  if (ohne) {   /* ohne Umsatzrecht: nur Prozentwerte */
+    if (kennzahl === 'umsatz' || kennzahl === 'menge') return { gross: prozent(x.ua, 2), klein: 'Anteil am Umsatz' };
+    if (kennzahl === 'nettoertrag') return { gross: prozent(x.nsp), klein: 'Umsatzspanne ' + prozent(x.usp) };
+    return x.hat_verlust ? { gross: prozent(x.anteil), klein: 'vom Umsatz' + (x.gemeldet ? '' : ' ~') } : { gross: '–', klein: 'kein Verlust' };
+  }
   if (kennzahl === 'umsatz') return { gross: euro(x.u), klein: zahl(x.m) + ' St' };
   if (kennzahl === 'menge') return { gross: zahl(x.m) + ' St', klein: euro(x.u) };
   if (kennzahl === 'nettoertrag') return { gross: prozent(x.nsp), klein: 'Umsatzspanne ' + prozent(x.usp) + ' · ' + euro(x.u) };
@@ -184,10 +190,10 @@ export async function zeige(H, seite, ort, zeig, aktuell) {
 }
 
 function zeichneKurven(H, karte, v) {
-  const reihen = liste(v.reihen).filter((r) => liste(r.punkte).length);
+  const reihen = liste(v.reihen).filter((r) => liste(r.punkte).length), ohne = v.ohne_umsatz === true;
   const laengen = [[4, '4 Wochen'], [8, '8 Wochen'], [13, '13 Wochen'], [0, 'alle']];
   const zeichne = () => {
-    const kinder = [H.h('div', {}, H.h('h2', {}, 'Verläufe · Umsatz je Kalenderwoche'), H.h('div', { class: 'leise' }, v.quelle || '')),
+    const kinder = [H.h('div', {}, H.h('h2', {}, 'Verläufe · Umsatz je Kalenderwoche'), H.h('div', { class: 'leise' }, (v.quelle || '') + (ohne ? ' · in Prozent, höchste Woche = 100 %' : ''))),
       H.h('div', { class: 'zl-zeit' }, H.h('div', { class: 'leise' }, 'Länge der Kurve'), wahlLeiste(H, 'Länge der Kurve', laengen, zustand.kurve, (n) => { zustand.kurve = n; zeichne(); }))];
     if (!reihen.length) kinder.push(H.h('p', { class: 'leise' }, 'Für diese Auswahl liegen keine Wochenwerte vor.'));
     reihen.forEach((r, nr) => {
@@ -195,7 +201,7 @@ function zeichneKurven(H, karte, v) {
       const vj = p.map((x) => (x.vorjahr == null ? null : Number(x.vorjahr))), hatVj = vj.some((x) => x != null);
       if (p.length < 3) { kinder.push(H.h('p', { class: 'leise' }, r.name + ': zu wenige Wochen für einen Verlauf (' + r.punkte.length + ' liegen vor).')); return; }
       kinder.push(H.h('h3', { class: 'zl-kurve-titel' }, r.name + ' · Umsatz', H.h('span', { class: 'leise' }, ' ' + p.length + ' von ' + r.punkte.length + ' Wochen' + (hatVj ? ' · gestrichelt: gleiche Kalenderwoche im Vorjahr' : ' · ohne Vorjahr'))),
-        svgKnoten(linienSvg([{ werte: vj, farbe: '#a9c1da', gestrichelt: true }, { werte: u, farbe: '#2f8fe0' }], b, r.name + ' Umsatz je Kalenderwoche', ' €')));
+        svgKnoten(linienSvg([{ werte: vj, farbe: '#a9c1da', gestrichelt: true }, { werte: u, farbe: '#2f8fe0' }], b, r.name + ' Umsatz je Kalenderwoche', ohne ? ' %' : ' €')));
       if (reihen.length === 1 || nr === 0) kinder.push(H.h('h3', { class: 'zl-kurve-titel' }, r.name + ' · Veränderung zur Vorwoche'),
         svgKnoten(linienSvg([{ werte: zurVorwoche(u.map((x) => x || 0)), farbe: '#2f8fe0' }], b, r.name + ' Umsatz gegenüber der Vorwoche in Prozent', ' %')));
     });
@@ -205,11 +211,12 @@ function zeichneKurven(H, karte, v) {
 }
 
 function musterKarte(H, d, ort) {
+  const ohne = d.ohne_umsatz === true, geld = ohne ? (n) => prozent(n) : euro;   /* ohne Umsatzrecht: Maßstab ist der eigene Wochenabgang */
   const l = wochenmuster(d.muster, d.muster_von, d.muster_bis), alle = !ort.markt, maxSp = Math.max(1, ...l.map((a) => Math.max(...a.mittel.map((v) => Math.abs(v || 0)))));
   const ueber = l.reduce((s, a) => s + (a.ueberhang || 0), 0), sonntag = l.some((a) => a.tage === 7);
   const karte = H.h('section', { class: 'karte' }, H.h('div', {}, H.h('h2', {}, 'Bestandsverlauf über die Woche'),
     H.h('div', { class: 'leise' }, 'Sortiert nach dem Bestandspotenzial: dem Anteil des Bestands, der länger liegt, als der Lieferrhythmus es verlangt – gemessen am Wochenabgang. '
-      + 'Orange Aufbau, grün Abbau, blass dahinter, was noch im Regal steht. Zusammen ' + euro(ueber) + ' Überhang über alle Abteilungen.'
+      + 'Orange Aufbau, grün Abbau, blass dahinter, was noch im Regal steht.' + (ohne ? ' Werte in Prozent des Wochenabgangs der Abteilung.' : ' Zusammen ' + euro(ueber) + ' Überhang über alle Abteilungen.')
       + (sonntag ? ' Mit Sonntag, wo es sonntags Bewegungen gibt (24/7-Dorfläden).' : ''))));
   if (!l.length) { karte.append(H.h('p', { class: 'leise' }, 'Für diesen Zeitraum liegen zu wenige Tageszeilen für ein Wochenmuster vor (' + liste(d.muster).length + ' Abteilungen geliefert, je Wochentag sind mehr als drei Tage nötig). Bitte einen längeren Zeitraum wählen.')); return karte; }
   const reihen = H.h('div', { class: 'zl-muster-liste' });
@@ -219,11 +226,11 @@ function musterKarte(H, d, ort) {
     reihen.append(H.h('div', { class: 'zl-muster-zeile' },
       H.h('div', { class: 'zl-muster-name' }, H.h('b', {}, (alle ? a.markt + ' · ' : '') + a.abteilung), a.frische ? H.h('span', { class: 'zl-marke' }, 'Frische') : null,
         a.kritisch ? H.h('div', { class: 'ton-r zl-klein' }, 'Aufbau am Wochenanfang, Abbau zum Wochenende') : null),
-      svgKnoten(musterSvg(a, maxSp)),
+      svgKnoten(musterSvg(a, maxSp, geld)),
       H.h('div', { class: 'zl-muster-wert' }, H.h('div', { class: 'zl-klein leise' }, 'Bestandspotenzial'), H.h('b', { class: 'ton-' + potenzialTon(a.potenzial) }, a.potenzial == null ? '–' : prozent(a.potenzial)),
-        H.h('div', { class: 'zl-klein leise' }, a.potenzial == null ? (a.sammel ? 'keine Aussage bei Sammelbuchung' : '') : euro(a.ueberhang) + ' liegen zu lange')),
+        H.h('div', { class: 'zl-klein leise' }, a.potenzial == null ? (a.sammel ? 'keine Aussage bei Sammelbuchung' : '') : (ohne ? 'des Wochenabgangs liegen zu lange' : euro(a.ueberhang) + ' liegen zu lange'))),
       H.h('div', { class: 'zl-muster-wert' }, H.h('div', { class: 'zl-klein leise' }, 'Lieferung'), H.h('b', {}, (a.vorgabe ? zahl(a.liefertage) : zahl(a.liefertage, 1)) + '× / Woche'), H.h('div', { class: 'zl-klein ' + (a.vorgabe ? 'leise' : 'ton-y') }, lief)),
-      H.h('div', { class: 'zl-muster-wert' }, H.h('div', { class: 'zl-klein leise' }, 'stärkster Aufbau'), H.h('b', {}, WT[a.aufbau] + ' ' + euro(a.mittel[a.aufbau]))),
+      H.h('div', { class: 'zl-muster-wert' }, H.h('div', { class: 'zl-klein leise' }, 'stärkster Aufbau'), H.h('b', {}, WT[a.aufbau] + ' ' + geld(a.mittel[a.aufbau]))),
       H.h('div', { class: 'zl-muster-wert' }, H.h('div', { class: 'zl-klein leise' }, 'Reichweite'), H.h('b', { class: 'ton-' + reichweiteTon(a.frische, a.reichGrund ? null : a.reichweite) }, a.reichweite == null ? '–' : zahl(a.reichweite, 1) + ' Tage'),
         a.reichGrund ? H.h('div', { class: 'zl-klein leise' }, a.reichGrund) : null)));
   }
@@ -247,6 +254,7 @@ async function zeigeTf(H, ort, zeig, aktuell, neu) {
   if (d.nur_markt) { zeig(H.kopf(name, 'Alle Märkte', H.zurueck()), H.h('section', { class: 'karte' }, H.h('h2', {}, 'Bitte einen Markt wählen'), H.h('p', { class: 'leise' }, 'Top und Flop gibt es je Markt und je Bereich.'))); return; }
   await ladeStrichcode();
   const setz = (aend) => { Object.assign(t, aend); if (!('alle' in aend)) t.alle = false; zeig(H.kopf(name, 'Artikel werden geladen …', H.zurueck()), H.ladeAnzeige('Artikel werden geladen …')); neu().catch((e) => zeig(H.kopf(name, '', H.zurueck()), H.fehlerKarte ? H.fehlerKarte(e) : null)); };
+  const ohne = d.ohne_umsatz === true;
   const top = d.richtung === 'top', kz = TF_KENNZAHLEN.find((k) => k[0] === d.kennzahl) || TF_KENNZAHLEN[3], hochGut = kz[2], art = liste(d.artikel), abschr = d.kennzahl === 'abschrift';
   const gem = Number(d.n_gemeldet) || 0, ger = Number(d.n_gerechnet) || 0;
   const auswahl = (text, werte, aktiv, leer, feld) => H.h('label', { class: 'zl-feld' }, H.h('span', { class: 'nur-vorlesen' }, text),
@@ -259,8 +267,8 @@ async function zeigeTf(H, ort, zeig, aktuell, neu) {
       auswahl('Abteilung', liste(d.abteilungen).map((a) => [a, a]), d.abteilung || '', 'alle Abteilungen', 'abteilung'),
       liste(d.regale).length ? auswahl('Regal', liste(d.regale).map((r) => [r, r + (/^990000/.test(r) ? ' (Zweitplatzierung)' : '')]), d.regal || '', 'alle Regale', 'regal') : null),
     wahlLeiste(H, 'Richtung', [['top', '▲ Top · Renner', hochGut ? 'höchster Wert oben' : 'geringste Abschrift oben'], ['flop', '▼ Flop · Penner', hochGut ? 'niedrigster Wert oben' : 'höchste Abschrift oben']], d.richtung, (id) => setz({ richtung: id })),
-    wahlLeiste(H, 'Kennzahl', TF_KENNZAHLEN.map((k) => [k[0], k[1], k[0] === 'abschrift' ? (abschr ? (ger === 0 && gem ? 'gemeldet' : gem === 0 ? 'gerechnet' : zahl(gem) + ' gemeldet · ' + zahl(ger) + ' gerechnet') : 'gemeldet oder gerechnet') : '']), d.kennzahl, (id) => setz({ kennzahl: id })),
-    abschr ? H.h('div', { class: 'zl-mass' }, wahlLeiste(H, 'Maß', [['anteil', 'Anteil am VK brutto'], ['euro', 'Betrag in Euro']], d.mass, (id) => setz({ mass: id })),
+    wahlLeiste(H, 'Kennzahl', TF_KENNZAHLEN.filter((k) => !ohne || k[0] !== 'menge').map((k) => [k[0], k[1], k[0] === 'abschrift' ? (abschr ? (ger === 0 && gem ? 'gemeldet' : gem === 0 ? 'gerechnet' : zahl(gem) + ' gemeldet · ' + zahl(ger) + ' gerechnet') : 'gemeldet oder gerechnet') : '']), d.kennzahl, (id) => setz({ kennzahl: id })),
+    abschr ? H.h('div', { class: 'zl-mass' }, ohne ? null : wahlLeiste(H, 'Maß', [['anteil', 'Anteil am VK brutto'], ['euro', 'Betrag in Euro']], d.mass, (id) => setz({ mass: id })),
       H.h('div', { class: 'leise' }, gem > 0 && ger === 0 ? 'Gemeldete Abschriften je Artikel aus dem Quartalsbericht.'
         : gem > 0 ? zahl(gem) + ' gemeldet, ' + zahl(ger) + ' gerechnet (mit „~“): für die übrigen Artikel wird der Spannenverlust gerechnet (Umsatz- minus Nettoertragsspanne).'
           : 'Gerechnet, nicht gemeldet: die Tagesberichte liefern keine Abschriften je Artikel. Gezeigt wird der Spannenverlust (Umsatz- minus Nettoertragsspanne) – er enthält Abschriften, Inventur und Rechnungsprüfung zusammen.')) : null);
@@ -269,7 +277,7 @@ async function zeigeTf(H, ort, zeig, aktuell, neu) {
   const reihen = H.h('div', { class: 'zl-artikel' });
   if (!art.length) reihen.append(H.h('p', { class: 'leise' }, 'Für diese Auswahl liegen keine Artikel vor.'));
   for (const x of art) {
-    const w = tfWert(x, d.kennzahl, d.mass), klein = !x.bestimmbar || (((abschr && d.mass === 'anteil') || d.kennzahl === 'nettoertrag') && (Number(x.u) || 0) < TF_KLEIN);
+    const w = tfWert(x, d.kennzahl, d.mass, ohne), klein = !x.bestimmbar || (((abschr && d.mass === 'anteil') || d.kennzahl === 'nettoertrag') && (ohne ? x.klein : (Number(x.u) || 0) < TF_KLEIN));
     reihen.append(H.h('div', { class: 'zl-artikel-zeile' }, strichSvg(x.artnr),
       H.h('div', { class: 'zl-artikel-name' }, x.bez || '–', H.h('div', { class: 'zl-klein leise' }, (x.abt || '–') + ' · Art.-Nr. ' + x.artnr + (x.regal ? ' · Regal ' + x.regal : ''),
         x.zweit ? H.h('b', { class: 'zl-zweit' }, ' Zweitplatzierung') : null, x.dispo ? H.h('b', { class: 'ton-y' }, ' · offene Dispo') : null)),
@@ -277,32 +285,33 @@ async function zeigeTf(H, ort, zeig, aktuell, neu) {
   }
   karte.append(reihen, mehr());
   if (t.alle && Number(d.anzahl) > art.length) karte.append(H.h('p', { class: 'leise' }, 'Gezeigt werden die ersten ' + zahl(art.length) + ' von ' + zahl(d.anzahl) + ' Artikeln in dieser Sortierung. Mit Abteilung oder Regal lässt sich die Liste eingrenzen.'));
-  if ((abschr && d.mass === 'anteil') || d.kennzahl === 'nettoertrag') karte.append(H.h('p', { class: 'leise' }, 'Artikel unter ' + TF_KLEIN + ' € Umsatz stehen ohne Farbe – ein Prozentwert bei winzigem Umsatz sagt wenig. Ausgeblendet oder umsortiert wird nichts; Artikel ohne bestimmbaren Wert („–“) stehen am Ende.'));
+  if ((abschr && d.mass === 'anteil') || d.kennzahl === 'nettoertrag') karte.append(H.h('p', { class: 'leise' }, (ohne ? 'Artikel mit sehr wenig Umsatz' : 'Artikel unter ' + TF_KLEIN + ' € Umsatz') + ' stehen ohne Farbe – ein Prozentwert bei winzigem Umsatz sagt wenig. Ausgeblendet oder umsortiert wird nichts; Artikel ohne bestimmbaren Wert („–“) stehen am Ende.'));
   const teile = [H.kopf(name, (ort.bereich ? ort.markt + ' · ' + ort.bereich : ort.markt) + ' · ' + (d.zeitraum_name || ''), H.zurueck()), karte];
   if (abschr) {
     const ab = liste(d.abschriften), ek = d.abschriften_art === 'ek';
     if (ab.length) {
       const tonA = (a) => (a == null ? '' : a > 2 ? 'z-r' : a > 1 ? 'z-y' : '');
-      const kopfZ = ek ? ['Abteilung', 'Anteil am Umsatz', 'Abschriften EK', 'Vorjahr EK', 'Inventur EK'] : ['Abteilung', 'Anteil am Umsatz', 'Vorjahr', 'Abschriften VK br.', 'davon Vollabschr.', 'Umbewertung'];
+      const kopfZ = ohne ? ['Abteilung', 'Anteil am Umsatz', 'Vorjahr'] : ek ? ['Abteilung', 'Anteil am Umsatz', 'Abschriften EK', 'Vorjahr EK', 'Inventur EK'] : ['Abteilung', 'Anteil am Umsatz', 'Vorjahr', 'Abschriften VK br.', 'davon Vollabschr.', 'Umbewertung'];
       teile.push(H.h('section', { class: 'karte' }, H.h('div', {}, H.h('h2', {}, ek ? 'Abschriften je Abteilung · aus der Spannenanalyse (Einstandspreise)' : 'Gemeldete Abschriften je Abteilung'),
         H.h('div', { class: 'leise' }, ek ? 'Jüngste Woche der Spannenanalyse ' + datum(ab[0].von) + '–' + datum(ab[0].bis) + '; der Anteil bezieht sie auf den Wochenumsatz der Abteilung (brutto, ' + datum(ab[0].umsatz_von) + '–' + datum(ab[0].umsatz_bis) + ').'
           : (d.zeitraum_name || '') + ' ' + datum(ab[0].von) + '–' + datum(ab[0].bis) + ' · Summe der täglichen Umsatzberichte, ' + (ab[0].tage == null ? '–' : ab[0].tage) + ' von ' + (ab[0].soll == null ? '–' : ab[0].soll) + ' Tagen (Abschriften ohne Sonntage), VK brutto. Vollabschrift: Ware war unverkäuflich. Umbewertung: Ware ging noch weg, aber zu schlecht.')),
         H.h('div', { class: 'tafel-rollen', tabindex: '0', role: 'region', 'aria-label': 'Abschriften je Abteilung – waagrecht rollbar' }, H.h('table', { class: 'tafel', stil: { 'min-width': '560px' } },
           H.h('thead', {}, H.h('tr', {}, kopfZ.map((k, i) => H.h('th', { scope: 'col', class: i ? 'r' : null }, k)))),
           H.h('tbody', {}, ab.map((a) => H.h('tr', {}, H.h('td', {}, a.abteilung), H.h('td', { class: 'r ' + tonA(a.anteil) }, prozent(a.anteil)),
-            ek ? [H.h('td', { class: 'r' }, euro(a.abschr)), H.h('td', { class: 'r' }, euro(a.abschr_vj)), H.h('td', { class: 'r' }, euro(a.inventur))]
+            ohne ? H.h('td', { class: 'r' }, prozent(a.anteil_vj)) : ek ? [H.h('td', { class: 'r' }, euro(a.abschr)), H.h('td', { class: 'r' }, euro(a.abschr_vj)), H.h('td', { class: 'r' }, euro(a.inventur))]
               : [H.h('td', { class: 'r' }, prozent(a.anteil_vj)), H.h('td', { class: 'r' }, euro(a.abschr)), H.h('td', { class: 'r' }, euro(a.voll)), H.h('td', { class: 'r' }, euro(a.umbew))])))))));
     } else teile.push(H.h('section', { class: 'karte' }, H.h('h2', {}, 'Abschriften je Abteilung'), H.h('p', { class: 'leise' }, 'Für diesen Zeitraum liegen keine Abschriften je Abteilung vor.')));
     const au = d.aufteilung, summe = au ? Number(au.abschr) + Number(au.inv) : 0;
     if (au && summe > 0) {
-      const feld = (titel, v, vj, text) => { const schlecht = vj > 0 && v > vj * 1.5 && v > 100;
+      const feld = (titel, v, vj, text) => { if (ohne) return H.h('div', { class: 'kz' }, H.h('div', {}, H.h('div', { class: 'kz-name' }, titel), H.h('div', { class: 'kz-wert' }, prozent(v)), H.h('div', { class: 'kz-abw ton-m' }, 'des Verlusts'), H.h('div', { class: 'zl-klein leise' }, text)));
+        const schlecht = vj > 0 && v > vj * 1.5 && v > 100;
         return H.h('div', { class: 'kz' }, H.h('div', {}, H.h('div', { class: 'kz-name' }, titel), H.h('div', { class: 'kz-wert' + (schlecht ? ' ton-r' : '') }, euro(v)),
           H.h('div', { class: 'kz-abw ton-m' }, prozent(v * 100 / summe) + ' des Verlusts · Vorjahr ' + (vj > 0 ? euro(vj) : '–') + (schlecht ? ' · ✕' + zahl(v / vj, 1) : '')), H.h('div', { class: 'zl-klein leise' }, text))); };
       teile.push(H.h('section', { class: 'karte' }, H.h('div', {}, H.h('h2', {}, 'Woher der Verlust kommt' + (d.abteilung ? ' · ' + d.abteilung : '')),
         H.h('div', { class: 'leise' }, 'Spannenanalyse ' + datum(au.von) + '–' + datum(au.bis) + ', ' + au.zeilen + ' Abteilung(en), zu Einstandspreisen' + (ek ? '.' : ' – nicht mit den Abschriften darüber addieren, die stehen in VK brutto.'))),
         H.h('div', { class: 'kz-raster' }, feld('Abschriften', Number(au.abschr), Number(au.abschr_vj), 'Ware wurde entwertet, ist aber erfasst. Steuerbar über Bestellmenge und Reifegrad.'),
           feld('Inventur', Number(au.inv), Number(au.inv_vj), 'Ware ist nicht mehr da: Fehlbuchung, unbelegte Umlagerung, falsche Auszeichnung oder Diebstahl.'),
-          H.h('div', { class: 'kz' }, H.h('div', {}, H.h('div', { class: 'kz-name' }, 'zusammen'), H.h('div', { class: 'kz-wert' }, euro(summe)))))));
+          ohne ? null : H.h('div', { class: 'kz' }, H.h('div', {}, H.h('div', { class: 'kz-name' }, 'zusammen'), H.h('div', { class: 'kz-wert' }, euro(summe)))))));
     }
   }
   teile.push(vermerkKarte(H, d.vermerke), H.h('p', { class: 'leise' }, liste(d.regale).length ? 'Regalnummern ab 990000 sind Zweitplatzierungen. Strichcode: Code 128 auf der Artikelnummer.' : 'Die Regalauswahl erscheint, sobald der Regalbericht für diesen Markt eingespielt ist.'));

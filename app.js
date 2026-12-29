@@ -533,24 +533,25 @@ function zeigeDash(d, ort, kal) {
   teile.push(kopf(d.titel || L.ortText(ort), unterZeile(d) || L.ortText(ort), umschalter, neuLaden()));
 
   /* große Zahl mit Tagesbalken */
+  const ohne = d.ohne_umsatz === true;   /* Schalter „sieht Umsatz“ aus: die Datenbank liefert nur Prozentwerte */
   const gross = h('section', { class: 'karte gross', 'aria-label': 'Umsatz' });
   if (p) {
     const tage = L.balken(p.tage);
     gross.append(
       h('div', { class: 'umsatz-zeile' },
-        h('div', {}, h('div', { class: 'umsatz-titel' }, 'Umsatz · ' + (p.titel || p.name || '')), h('div', { class: 'umsatz-zahl' }, p.umsatz || '–')),
+        h('div', {}, h('div', { class: 'umsatz-titel' }, (ohne ? 'Umsatz gegen Vorjahr · ' : 'Umsatz · ') + (p.titel || p.name || '')), h('div', { class: 'umsatz-zahl' + (ohne ? ' ' + ton(p.ton) : '') }, p.umsatz || '–')),
         h('div', { class: 'umsatz-neben' }, h('div', { class: 'umsatz-abw ' + ton(p.ton) }, p.abw || ''), h('div', { class: 'leise' }, p.vj || ''))),
-      p.satz ? h('p', { class: 'satz' }, p.satz) : null);
+      p.satz ? h('p', { class: 'satz' }, p.satz) : '');
     if (tage.length) {
       gross.append(h('div', { class: 'tage-rollen' }, h('div', { class: 'tage', stil: { 'grid-template-columns': 'repeat(' + tage.length + ', minmax(62px, 1fr))' } },
         tage.map((x) => h('div', { class: 'tag' },
           h('div', { class: 'tag-feld', 'aria-hidden': 'true' },
             h('div', { class: 'tag-balken', stil: { height: x.h + '%' } }),
-            h('div', { class: 'tag-wert', stil: { bottom: 'calc(' + Math.max(x.h, x.v || 0) + '% + 8px)' } }, L.euroKurz(x.wert)),
+            h('div', { class: 'tag-wert', stil: { bottom: 'calc(' + Math.max(x.h, x.v || 0) + '% + 8px)' } }, ohne ? '' : L.euroKurz(x.wert)),
             x.v == null ? null : h('div', { class: 'tag-strich', stil: { bottom: x.v + '%' } })),
-          h('div', { class: 'tag-name' }, x.tag || '', h('span', { class: 'nur-vorlesen' }, ': ' + L.euro(x.wert) + (x.vorjahr == null ? '' : ', Vorjahr ' + L.euro(x.vorjahr)))),
+          h('div', { class: 'tag-name' }, x.tag || '', h('span', { class: 'nur-vorlesen' }, ohne ? '' : ': ' + L.euro(x.wert) + (x.vorjahr == null ? '' : ', Vorjahr ' + L.euro(x.vorjahr)))),
           h('div', { class: 'tag-abw ' + ton(x.abw.ton) }, x.abw.text))))),
-        h('div', { class: 'leise' }, 'Weißer Strich: gleicher Wochentag im Vorjahr'));
+        h('div', { class: 'leise' }, (ohne ? 'Balken: Verlauf der Tage, höchster Tag ganz oben · ' : '') + 'Weißer Strich: gleicher Wochentag im Vorjahr'));
     }
   } else {
     gross.append(h('h2', {}, 'Umsatz'), h('p', { class: 'leise' }, d.unter === 'noch nicht angebunden' ? 'Noch nicht angebunden – die Kennzahlen folgen.' : 'Für diese Auswahl liegen noch keine Zahlen vor.'));
@@ -606,9 +607,10 @@ function zeigeKinder(d, ort) {
     return !L.ortGleich(ziel, ort) && ortBekannt(ziel) && L.darfSicht(z.rechte, ziel.markt, ziel.bereich) ? ziel : null;
   };
   const max = Math.max(1, ...kinder.map((k) => Number(k.umsatz) || 0));
+  const wert = (k) => (d.ohne_umsatz === true ? (k.umsatz == null ? '–' : Number(k.umsatz).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' % Anteil') : L.euro(k.umsatz));
   const flaechen = ebene === 'markt' && kinder.some((k) => k.bereich);
   karte.append(h('div', { class: 'karte-kopf' }, h('h2', {}, titel),
-    h('div', { class: 'leise' }, flaechen ? 'Fläche = Umsatz · Farbe = gegen Vorjahr' : kinder.some(zielVon) ? 'Antippen öffnet die Ebene darunter' : '')));
+    h('div', { class: 'leise' }, flaechen ? (d.ohne_umsatz === true ? 'Fläche = Anteil am Umsatz · Farbe = gegen Vorjahr' : 'Fläche = Umsatz · Farbe = gegen Vorjahr') : kinder.some(zielVon) ? 'Antippen öffnet die Ebene darunter' : '')));
   if (!kinder.length) { karte.append(h('p', { class: 'leise' }, 'Keine Einträge in dieser Auswahl.')); return karte; }
   const abwText = (k) => k.abw || (k.vorjahr == null ? 'kein Vj' : L.abweichung(k.umsatz, k.vorjahr).text);
   if (flaechen) {
@@ -617,7 +619,7 @@ function zeigeKinder(d, ort) {
       return h(ziel ? 'button' : 'div', { type: ziel ? 'button' : null, class: 'flaeche' + (['r', 'g', 'y'].includes(k.ton) ? ' flaeche-' + k.ton : ''),
         stil: { flex: Math.max(1, Math.round(anteil * 6)) + ' 1 ' + (anteil > 0.5 ? '240px' : '150px') }, onclick: ziel ? () => geh(ziel, 'dash') : null },
         h('span', { class: 'flaeche-name' }, k.name || ''),
-        h('span', { class: 'flaeche-zahlen' }, h('span', { class: 'flaeche-abw' }, abwText(k)), h('span', {}, L.euro(k.umsatz))));
+        h('span', { class: 'flaeche-zahlen' }, h('span', { class: 'flaeche-abw' }, abwText(k)), h('span', {}, wert(k))));
     })));
     return karte;
   }
@@ -626,7 +628,7 @@ function zeigeKinder(d, ort) {
     return h(ziel ? 'button' : 'div', { type: ziel ? 'button' : null, class: 'kind', onclick: ziel ? () => geh(ziel, 'dash') : null },
       h('span', {}, h('span', { class: 'kind-name' }, (k.name || '') + (ziel ? ' ›' : '')),
         h('span', { class: 'kind-bahn', 'aria-hidden': 'true' }, h('span', { class: 'kind-fuell', stil: { width: ((Number(k.umsatz) || 0) / max * 100) + '%' } }))),
-      h('span', { class: 'kind-umsatz' }, L.euro(k.umsatz)),
+      h('span', { class: 'kind-umsatz' }, wert(k)),
       h('span', { class: 'kind-abw ' + ton(k.ton) }, abwText(k)));
   })));
   return karte;
@@ -707,6 +709,7 @@ async function zeigeBenutzer(zeig, aktuell) {
         h('span', { class: 'marke' }, rolleText(b.rolle)),
         b.aktiv === false ? h('span', { class: 'marke marke-rot' }, 'gesperrt') : null,
         b.passwort_gesetzt_am ? h('span', { class: 'marke marke-gruen' }, 'Passwort gesetzt ' + L.datumKurz(b.passwort_gesetzt_am)) : h('span', { class: 'marke marke-gelb' }, 'noch kein Passwort'),
+        h('span', { class: 'marke' }, b.sieht_umsatz ? 'sieht Umsatz' : 'nur Prozentwerte'),
         b.merken_erlaubt ? h('span', { class: 'marke' }, 'darf merken') : null),
       h('div', {}, L.rechteText(rechte)),
       z.adm.offen === b.id ? benutzerFormular(b, neuZeichnen) : h('div', { class: 'reihe' },
@@ -753,6 +756,7 @@ function benutzerFormular(b, danach) {
   const fMail = h('input', { id: 'b-mail-' + nr, type: 'email', autocomplete: 'off', value: e.kontakt_email });
   const fAktiv = h('input', { type: 'checkbox', checked: e.aktiv });
   const fMerken = h('input', { type: 'checkbox', checked: e.merken });
+  const fUmsatz = h('input', { type: 'checkbox', checked: b ? !!b.sieht_umsatz : false });
   const rasterOrt = h('div', { class: 'raster-rollen' }), sieht = h('div', { class: 'sieht', 'aria-live': 'polite' });
   let selbstGetippt = !neu;
   fBenutzer.addEventListener('input', () => { selbstGetippt = true; });
@@ -789,10 +793,12 @@ function benutzerFormular(b, danach) {
     try {
       if (neu) {
         const d = await funktion({ aktion: 'anlegen', benutzername, name, rolle: fRolle.value, kontakt_email: mail || null, merken: fMerken.checked, rechte });
+        if (fUmsatz.checked && d && d.id) await ruf('ls_admin_umsatz_setzen', { p_id: d.id, p_sieht: true });
         z.adm.link = d && d.link_hash ? { art: 'einladung', wer: name, url: L.linkBauen(location.origin, 'einladung', d.link_hash) } : null;
         hinweis('Benutzer angelegt.');
       } else {
         await ruf('ls_admin_benutzer_speichern', { p_id: b.id, p_name: name, p_rolle: fRolle.value, p_aktiv: fAktiv.checked, p_merken: fMerken.checked, p_kontakt_email: mail || null, p_rechte: rechte });
+        await ruf('ls_admin_umsatz_setzen', { p_id: b.id, p_sieht: fUmsatz.checked });
         hinweis('Gespeichert.');
       }
       z.adm.offen = null; danach(); try { window.scrollTo(0, 0); } catch (x) { /* ohne Fenster */ }
@@ -805,12 +811,13 @@ function benutzerFormular(b, danach) {
       h('div', { class: 'feld' }, h('label', { for: fRolle.id }, 'Rolle'), fRolle),
       h('div', { class: 'feld' }, h('label', { for: fMail.id }, 'Kontakt-E-Mail (freiwillig)'), fMail)),
     h('div', { class: 'reihe' },
+      h('label', { class: 'haken' }, fUmsatz, 'Sieht Umsätze in Euro (sonst nur Prozentwerte, Spanne und Tendenz)'),
       h('label', { class: 'haken' }, fMerken, 'Darf sich auf dem eigenen Gerät merken lassen'),
       neu ? null : h('label', { class: 'haken' }, fAktiv, 'Zugang aktiv')),
     h('div', {}, h('h3', {}, 'Was darf diese Person sehen?'),
       h('ul', { class: 'erklaerung' },
         h('li', {}, 'Oben links: alle Märkte mit allen Bereichen (Verwaltung).'),
-        h('li', {}, 'Erste Zeile: ein ganzer Markt (Marktleitung).'),
+        h('li', {}, 'Erste Zeile: ein ganzer Markt (Marktleitung, bei den Dorfläden auch Rolle Abteilung).'),
         h('li', {}, 'Erste Spalte: ein Bereich in allen Märkten.'),
         h('li', {}, 'Übrige Felder: ein Bereich in einem Markt.'),
         h('li', {}, 'Hausmeister: Rolle Abteilung und Haken bei „Hausmeister“ in der Spalte „Alle Märkte“ – sieht nur Aufgaben und Was auffällt.'))),

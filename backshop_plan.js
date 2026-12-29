@@ -11,7 +11,7 @@ const ohneMarke = (s) => String(s || '').replace(/^G&G /, '');
 /* offen (groß zuerst) · klein (offen mit wenig Umsatz) · fertig */
 export function einteilen(artikel) {
   const l = Array.isArray(artikel) ? artikel : [], offen = l.filter((a) => !a.antwort);
-  return { offen: offen.filter((a) => a.vorschlag || Number(a.umsatz) >= KLEIN), klein: offen.filter((a) => !a.vorschlag && !(Number(a.umsatz) >= KLEIN)), fertig: l.filter((a) => a.antwort) };
+  return { offen: offen.filter((a) => a.vorschlag || a.gross || Number(a.umsatz) >= KLEIN), klein: offen.filter((a) => !a.vorschlag && !a.gross && !(Number(a.umsatz) >= KLEIN)), fertig: l.filter((a) => a.antwort) };
 }
 export function antwortText(a, plaetze) {
   if (a.antwort === 'platz') { const p = (plaetze || []).find((x) => x.regal === a.regal && x.platz === a.platz); return 'Regal ' + a.regal + ', Platz ' + a.platz + (p ? ' · ' + ohneMarke(p.name) : '') + (Number(a.stueck) > 1 ? ' · ' + a.stueck + ' Stück je Verkauf' : ''); }
@@ -58,7 +58,7 @@ function karte(H, d, aktuell) {
         aendern.delete(a.artnr); d.artikel = neu.artikel; if (aktuell()) zeichnen();
       } catch (e) { taste.disabled = false; meldung.hidden = false; meldung.textContent = e.message; }
     }, 'knopf-gelb');
-    return h('li', { class: 'upl-art bp-frage' }, h('div', {}, h('strong', {}, ohneMarke(a.name)), h('div', { class: 'leise' }, 'Art.-Nr. ' + a.artnr + ' · Umsatz der letzten 14 Tage: ' + euro(a.umsatz)),
+    return h('li', { class: 'upl-art bp-frage' }, h('div', {}, h('strong', {}, ohneMarke(a.name)), h('div', { class: 'leise' }, 'Art.-Nr. ' + a.artnr + (a.umsatz === undefined ? '' : ' · Umsatz der letzten 14 Tage: ' + euro(a.umsatz))),
       a.vorschlag && !a.antwort ? h('div', {}, 'Vorschlag: Regal ' + a.vorschlag.regal + ', Platz ' + a.vorschlag.platz + '. ' + a.vorschlag.grund) : null, meldung),
       h('div', { class: 'bp-felder' }, h('label', { class: 'feld' }, h('span', {}, 'Regalplatz'), wahl), h('label', { class: 'feld bp-stueck' }, h('span', {}, 'Stück je Verkauf'), stueck), taste));
   };
