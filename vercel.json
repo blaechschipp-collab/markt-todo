@@ -2,6 +2,16 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    { "source": "/tankbeleg.html", "destination": "https://markt-todo-benedikt-pauls-projects.vercel.app/tankbeleg.html", "permanent": false },
+    { "source": "/tankbeleg", "destination": "https://markt-todo-benedikt-pauls-projects.vercel.app/tankbeleg.html", "permanent": false },
+    { "source": "/kalender.html", "destination": "https://markt-todo-benedikt-pauls-projects.vercel.app/kalender.html", "permanent": false },
+    { "source": "/kalender", "destination": "https://markt-todo-benedikt-pauls-projects.vercel.app/kalender.html", "permanent": false },
+    { "source": "/pulli.html", "destination": "https://markt-todo-benedikt-pauls-projects.vercel.app/pulli.html", "permanent": false },
+    { "source": "/pulli", "destination": "https://markt-todo-benedikt-pauls-projects.vercel.app/pulli.html", "permanent": false },
+    { "source": "/backshop-test.html", "destination": "/baeckerei", "permanent": false },
+    { "source": "/backshop-test", "destination": "/baeckerei", "permanent": false }
+  ],
   "headers": [
     {
       "source": "/(.*)",

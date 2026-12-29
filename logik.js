@@ -261,18 +261,39 @@ export function datumKurz(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
   return m ? m[3] + '.' + m[2] + '.' + m[1] : '';
 }
+/* Zeitpunkt in deutscher Ortszeit: "05.01.2027, 10:12 Uhr" */
+export function zeitpunktText(iso) {
+  const d = new Date(iso || NaN);
+  if (isNaN(d)) return '';
+  return d.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+}
+/* Stand einer Einladung für die Benutzerverwaltung (Zeile aus ls_admin_einladungen). 'aus' heißt: neuer Link nötig */
+export const EINLADUNG_AUFRUFE = 10;
+export function einladungStand(e, jetzt) {
+  if (!e || !e.gueltig_bis) return { art: 'keine', text: '' };
+  const n = Number(e.aufrufe) || 0, geoeffnet = n === 1 ? ', einmal geöffnet' : n > 1 ? ', ' + n + '-mal geöffnet' : '';
+  if (n >= EINLADUNG_AUFRUFE) return { art: 'aus', text: 'Einladung ' + n + '-mal geöffnet, neuer Link nötig' };
+  if (new Date(e.gueltig_bis) <= (jetzt || new Date())) return { art: 'aus', text: 'Einladung abgelaufen am ' + zeitpunktText(e.gueltig_bis) };
+  return { art: 'gilt', text: 'Einladung gilt bis ' + zeitpunktText(e.gueltig_bis) + geoeffnet };
+}
 export function zeitraumText(von, bis) {
   const a = datumKurz(von), b = datumKurz(bis);
   if (a && b && a !== b) return a.slice(0, 6) + (a.slice(6) === b.slice(6) ? '' : a.slice(6)) + ' bis ' + b;
   return a || b || '';
 }
 
-/* ---------- Adresse: #einladung=<hash>, #neu=<hash> oder #s=<seite>&m=<markt>&b=<bereich> ---------- */
+/* ---------- Adresse: #code=<Einladungscode, sieben Tage>, #einladung=<hash>, #neu=<hash>, #backshop oder #s=<seite>&m=<markt>&b=<bereich> ---------- */
 export function hashLesen(hash) {
   const p = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  if (p.get('code')) return { art: 'code', token: p.get('code') };
+  if (istBackshop(hash)) return { art: 'backshop' };
   if (p.get('einladung')) return { art: 'einladung', token: p.get('einladung') };
   if (p.get('neu')) return { art: 'neu', token: p.get('neu') };
   return { art: 'ort', seite: p.get('s') || '', markt: p.get('m') || null, bereich: p.get('b') || null, da: p.has('s') || p.has('m') };
+}
+/* Alte Lesezeichen von meinMarkt für die Bäckerei-Tablets: #backshop oder ?view=backshop */
+export function istBackshop(hash, suche) {
+  return String(hash || '').replace(/^#/, '').toLowerCase() === 'backshop' || (new URLSearchParams(String(suche || '')).get('view') || '').toLowerCase() === 'backshop';
 }
 export function hashBauen(ort, seite) {
   const p = new URLSearchParams();
@@ -282,7 +303,7 @@ export function hashBauen(ort, seite) {
   return '#' + p.toString();
 }
 export function linkBauen(basis, art, linkHash) {
-  return String(basis).replace(/\/+$/, '') + '/#' + (art === 'neu' ? 'neu' : 'einladung') + '=' + encodeURIComponent(linkHash);
+  return String(basis).replace(/\/+$/, '') + '/#' + (art === 'neu' || art === 'code' ? art : 'einladung') + '=' + encodeURIComponent(linkHash);
 }
 
 /* ---------- Fehler der Datenbank einordnen ---------- */

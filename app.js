@@ -10,7 +10,7 @@ import * as PF from './pflege.js';
 import * as HN from './hausnetz_seite.js';
 import * as U from './uploads.js';
 import * as ZL from './zahlen.js';
-import { SUPABASE_URL, SUPABASE_KEY, FUNKTION_BENUTZER, BAECKEREI_SEITE } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, SUPABASE_ANON_JWT, FUNKTION_BENUTZER, FUNKTION_EINLADUNG, BAECKEREI_SEITE } from './config.js';
 
 const SUPABASE_MODUL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const SCHLUESSEL = 'ls-sitzung';          /* Speicherschlüssel der Sitzung */
@@ -78,9 +78,9 @@ async function ruf(name, args) {
   }
   return antwort.data;
 }
-async function funktion(inhalt) {
+async function funktion(inhalt, name, kopfzeilen) {
   let antwort;
-  try { antwort = await sb.functions.invoke(FUNKTION_BENUTZER, { body: inhalt }); } catch (e) { throw Object.assign(new Error(L.fehlerText(e)), { art: 'netz' }); }
+  try { antwort = await sb.functions.invoke(name || FUNKTION_BENUTZER, { body: inhalt, ...(kopfzeilen ? { headers: kopfzeilen } : {}) }); } catch (e) { throw Object.assign(new Error(L.fehlerText(e)), { art: 'netz' }); }
   if (antwort.error) {
     const ctx = antwort.error.context; let status = 0, text = '';
     if (ctx && typeof ctx.status === 'number') {
@@ -89,7 +89,7 @@ async function funktion(inhalt) {
     }
     const art = L.fehlerArt({ status, message: status ? '' : antwort.error.message });
     if (status === 401) sitzungWeg();
-    throw Object.assign(new Error(status === 404 ? 'Noch nicht angebunden – die Benutzerfunktion folgt.' : (status >= 400 && status < 500 && status !== 401 && text) ? text : L.fehlerText({ status, message: antwort.error.message })), { art });
+    throw Object.assign(new Error(status === 404 ? 'Noch nicht angebunden – die Benutzerfunktion folgt.' : (status >= 400 && status < 500 && status !== 401 && text) ? text : L.fehlerText({ status, message: antwort.error.message })), { art, status });
   }
   const d = antwort.data;
   if (d && typeof d === 'object' && d.fehler) throw Object.assign(new Error(String(d.fehler)), { art: 'fehler' });
@@ -102,6 +102,7 @@ function sitzungWeg() {
 
 /* ---------- Start ---------- */
 async function start() {
+  if (L.istBackshop(location.hash, location.search)) { location.replace(BAECKEREI_SEITE); return; }   /* alte Lesezeichen der Bäckerei-Tablets */
   const ziel = L.hashLesen(location.hash);
   zeigeTor(ladeAnzeige('Leitstand wird geladen …'));
   try {
@@ -115,7 +116,7 @@ async function start() {
     if (ereignis === 'SIGNED_OUT' && z.ich && !z.selbst) setTimeout(() => zurAnmeldung('Die Sitzung ist abgelaufen – bitte neu anmelden.'), 0);
   });
   window.addEventListener('hashchange', beiHash);
-  if (ziel.art === 'einladung' || ziel.art === 'neu') { await linkEinloesen(ziel); return; }
+  if (ziel.art === 'code' || ziel.art === 'einladung' || ziel.art === 'neu') { await linkEinloesen(ziel); return; }
   let sitzung = null;
   try { sitzung = (await sb.auth.getSession()).data.session; } catch (e) { sitzung = null; }
   if (!sitzung) { zurAnmeldung(''); return; }
@@ -199,8 +200,17 @@ async function linkEinloesen(ziel) {
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* Adresse bleibt stehen */ }
   merkenAus();                                             /* neue Sitzung zunächst nur für dieses Browserfenster */
   try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* es gab keine Sitzung */ }
-  let f = null;
-  try { const a = await sb.auth.verifyOtp({ token_hash: ziel.token, type: ziel.art === 'neu' ? 'recovery' : 'invite' }); f = a.error; if (!f && !a.data.session) f = { message: 'keine Sitzung' }; } catch (x) { f = x; }
+  let f = null, token = ziel.token, typ = ziel.art === 'neu' ? 'recovery' : 'invite';
+  if (ziel.art === 'code') {
+    /* Einladungscode (sieben Tage): erst der Server tauscht ihn gegen den kurzen Schlüssel, der hier sofort eingelöst wird */
+    try {
+      const d = await funktion({ aktion: 'einloesen', code: ziel.token }, FUNKTION_EINLADUNG, { Authorization: 'Bearer ' + SUPABASE_ANON_JWT });
+      if (!d || !d.link_hash) throw Object.assign(new Error(), { status: 500 });
+      token = d.link_hash; typ = d.art === 'neu' ? 'recovery' : 'invite';
+    } catch (x) { codeFehler(ziel, x); return; }
+  }
+  try { const a = await sb.auth.verifyOtp({ token_hash: token, type: typ }); f = a.error; if (!f && !a.data.session) f = { message: 'keine Sitzung' }; } catch (x) { f = x; }
+  if (f && ziel.art === 'code') { codeFehler(ziel, { status: 500 }); return; }
   if (f) {
     const netz = L.fehlerArt(f) === 'netz';
     zeigeTor(h('h1', {}, 'Link nicht gültig'),
@@ -211,6 +221,16 @@ async function linkEinloesen(ziel) {
   }
   schreib(false, PW_OFFEN, ziel.art);
   passwortSeite(ziel.art);
+}
+
+/* Einladungscode nicht angenommen (Antwort 400) oder Störung (Netz, Server): bei einer Störung bleibt der Code gültig und wird erneut versucht */
+function codeFehler(ziel, x) {
+  const abgelehnt = x && x.status === 400;
+  zeigeTor(h('h1', {}, abgelehnt ? 'Link nicht gültig' : 'Das hat nicht geklappt'),
+    h('p', { class: 'meldung meldung-fehler', role: 'alert' }, abgelehnt ? 'Der Link ist nicht gültig oder abgelaufen. Bitte bei der Verwaltung einen neuen anfordern.'
+      : 'Der Link konnte gerade nicht geprüft werden. Bitte Netz prüfen und erneut versuchen.'),
+    abgelehnt ? h('p', { class: 'leise' }, 'Haben Sie Ihr Passwort schon vergeben? Dann melden Sie sich einfach an.') : knopf('Erneut versuchen', () => linkEinloesen(ziel), 'knopf-gelb'),
+    knopf('Zur Anmeldung', () => zurAnmeldung('')));
 }
 
 async function passwortSeite(art) {
@@ -675,7 +695,7 @@ const alsListe = (d, ...namen) => { if (Array.isArray(d)) return d; for (const n
 async function zeigeBenutzer(zeig, aktuell) {
   if (!z.ich.benutzer_admin) { zeig(kopf('Benutzer', 'Verwaltung', zurueck()), h('section', { class: 'karte' }, h('p', { class: 'meldung meldung-fehler' }, 'Kein Zugriff auf diese Ansicht.'))); return; }
   if (!z.adm) z.adm = { offen: null, link: null };
-  const [benutzer, anfragen] = await Promise.all([ruf('ls_admin_benutzer'), ruf('ls_admin_anfragen').catch((e) => ({ fehler: e }))]);
+  const [benutzer, anfragen, einladungen] = await Promise.all([ruf('ls_admin_benutzer'), ruf('ls_admin_anfragen').catch((e) => ({ fehler: e })), ruf('ls_admin_einladungen').catch((e) => ({ fehler: e }))]);
   if (!aktuell()) return;
   const liste = alsListe(benutzer, 'benutzer', 'liste');
   const neuZeichnen = () => zeichneInhalt();
@@ -686,6 +706,7 @@ async function zeigeBenutzer(zeig, aktuell) {
   /* offene Passwort-Anfragen */
   const offen = anfragen && anfragen.fehler ? [] : alsListe(anfragen, 'anfragen', 'liste');
   if (anfragen && anfragen.fehler && anfragen.fehler.art !== 'fehlt') teile.push(h('p', { class: 'meldung meldung-fehler' }, 'Passwort-Anfragen: ' + anfragen.fehler.message));
+  if (einladungen && einladungen.fehler) teile.push(h('p', { class: 'meldung meldung-fehler' }, 'Stand der Einladungen: ' + einladungen.fehler.message));
   if (offen.length) {
     teile.push(h('section', { class: 'karte gelb-kasten' }, h('h2', {}, offen.length === 1 ? '1 Passwort-Anfrage offen' : offen.length + ' Passwort-Anfragen offen'),
       offen.map((a) => {
@@ -703,22 +724,37 @@ async function zeigeBenutzer(zeig, aktuell) {
   const karte = h('section', { class: 'karte' }, h('div', { class: 'karte-kopf' }, h('h2', {}, 'Benutzer'), h('div', { class: 'leise' }, liste.length + (liste.length === 1 ? ' Zugang' : ' Zugänge'))));
   if (!liste.length) karte.append(h('p', { class: 'leise' }, 'Noch keine Benutzer angelegt.'));
   for (const b of liste) {
-    const rechte = L.rechteRein(b.rechte);
+    const rechte = L.rechteRein(b.rechte), einl = b.passwort_gesetzt_am ? L.einladungStand(null) : L.einladungStand(alsListe(einladungen).find((x) => x.benutzer_id === b.id));
     karte.append(h('div', { class: 'benutzer' },
       h('div', { class: 'benutzer-kopf' }, h('span', { class: 'benutzer-name' }, b.name || b.benutzername), h('span', { class: 'leise' }, b.benutzername || ''),
         h('span', { class: 'marke' }, rolleText(b.rolle)),
         b.aktiv === false ? h('span', { class: 'marke marke-rot' }, 'gesperrt') : null,
         b.passwort_gesetzt_am ? h('span', { class: 'marke marke-gruen' }, 'Passwort gesetzt ' + L.datumKurz(b.passwort_gesetzt_am)) : h('span', { class: 'marke marke-gelb' }, 'noch kein Passwort'),
+        einl.text ? h('span', { class: 'marke ' + (einl.art === 'gilt' ? 'marke-gruen' : 'marke-rot') }, einl.text) : null,
         h('span', { class: 'marke' }, b.sieht_umsatz ? 'sieht Umsatz' : 'nur Prozentwerte'),
         b.merken_erlaubt ? h('span', { class: 'marke' }, 'darf merken') : null),
       h('div', {}, L.rechteText(rechte)),
       z.adm.offen === b.id ? benutzerFormular(b, neuZeichnen) : h('div', { class: 'reihe' },
         knopf('Bearbeiten', () => { z.adm.offen = b.id; neuZeichnen(); }),
-        knopf('Einladungslink erzeugen', (e) => linkErzeugen(e.currentTarget, b.id, 'einladung', b.name || b.benutzername, neuZeichnen)),
+        b.passwort_gesetzt_am ? null : knopf(einl.art === 'keine' ? 'Einladungslink erzeugen' : 'Neuen Einladungslink erzeugen', (e) => einladungErzeugen(e.currentTarget, b, einl, neuZeichnen)),
         knopf('Passwort-Link erzeugen', (e) => linkErzeugen(e.currentTarget, b.id, 'neu', b.name || b.benutzername, neuZeichnen)))));
   }
   teile.push(karte);
   zeig(teile);
+}
+
+/* Einladungslink mit Code: gilt sieben Tage und endet mit dem gesetzten Passwort. Der Server prüft, ob hier die Benutzerverwaltung angemeldet ist. */
+async function einladungHolen(id, wer) {
+  const d = await funktion({ aktion: 'erzeugen', id }, FUNKTION_EINLADUNG);
+  if (!d || !d.code) throw new Error('Der Server hat keinen Link geliefert.');
+  z.adm.link = { art: 'code', wer, bis: d.gueltig_bis, url: L.linkBauen(location.origin, 'code', d.code) };
+}
+async function einladungErzeugen(taste, b, stand, danach) {
+  const wer = b.name || b.benutzername;
+  if (stand.art === 'gilt' && !window.confirm('Für ' + wer + ' gibt es schon einen gültigen Einladungslink. Ein neuer Link macht ihn ungültig. Neuen Link erzeugen?')) return;
+  taste.disabled = true;
+  try { await einladungHolen(b.id, wer); danach(); try { window.scrollTo(0, 0); } catch (e) { /* ohne Fenster */ } }
+  catch (e) { taste.disabled = false; hinweis(e.message); }
 }
 
 async function linkErzeugen(taste, id, art, wer, danach) {
@@ -741,7 +777,9 @@ function linkKarte(link, danach) {
         catch (e) { feld.focus(); feld.select(); hinweis('Bitte den markierten Link von Hand kopieren.'); }
       }, 'knopf-gelb'),
       knopf('Schließen', () => { z.adm.link = null; danach(); })),
-    h('p', { class: 'meldung meldung-gelb' }, 'Der Link gilt nur einmal und nur für kurze Zeit. Bitte nur an diese Person weitergeben. Nach dem Schließen ist er hier nicht mehr abrufbar – dann einfach einen neuen erzeugen.'));
+    h('p', { class: 'meldung meldung-gelb' }, link.art === 'code'
+      ? 'Der Link gilt bis ' + L.zeitpunktText(link.bis) + ' und endet, sobald das Passwort gesetzt ist. Bitte nur an diese Person weitergeben. Nach dem Schließen ist er hier nicht mehr abrufbar. Ein neuer Link macht diesen ungültig.'
+      : 'Der Link gilt nur einmal und nur für kurze Zeit. Bitte nur an diese Person weitergeben. Nach dem Schließen ist er hier nicht mehr abrufbar – dann einfach einen neuen erzeugen.'));
 }
 
 function benutzerFormular(b, danach) {
@@ -794,8 +832,9 @@ function benutzerFormular(b, danach) {
       if (neu) {
         const d = await funktion({ aktion: 'anlegen', benutzername, name, rolle: fRolle.value, kontakt_email: mail || null, merken: fMerken.checked, rechte });
         if (fUmsatz.checked && d && d.id) await ruf('ls_admin_umsatz_setzen', { p_id: d.id, p_sieht: true });
-        z.adm.link = d && d.link_hash ? { art: 'einladung', wer: name, url: L.linkBauen(location.origin, 'einladung', d.link_hash) } : null;
-        hinweis('Benutzer angelegt.');
+        z.adm.link = null; let ohneLink = '';
+        try { await einladungHolen(d.id, name); } catch (x) { ohneLink = ' Der Einladungslink fehlt noch, bitte in der Liste erzeugen.'; }
+        hinweis('Benutzer angelegt.' + ohneLink);
       } else {
         await ruf('ls_admin_benutzer_speichern', { p_id: b.id, p_name: name, p_rolle: fRolle.value, p_aktiv: fAktiv.checked, p_merken: fMerken.checked, p_kontakt_email: mail || null, p_rechte: rechte });
         await ruf('ls_admin_umsatz_setzen', { p_id: b.id, p_sieht: fUmsatz.checked });

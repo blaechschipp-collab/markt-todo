@@ -7,4 +7,5 @@ export const SUPABASE_KEY = 'sb_publishable_N4jDmA0AazQW3Xihi-DMzw_GYHKie8s';
    publishable-Schlüssel oben nicht an. Kein Geheimnis – Rolle anon, dieselben Rechte wie SUPABASE_KEY ohne Anmeldung. */
 export const SUPABASE_ANON_JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlleGNqZnl4dWpkeG53ZmNmZGltIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzczMjc1NTIsImV4cCI6MjA5MjkwMzU1Mn0.EDMxLbiloqCAKRJA-gLUOiQiZmpagl1OeOpFjJtT5us';
 export const FUNKTION_BENUTZER = 'ls-benutzer';
+export const FUNKTION_EINLADUNG = 'ls-einladung';      /* Einladungscode, sieben Tage (29.12.2026) */
 export const BAECKEREI_SEITE = 'baeckerei.html';
