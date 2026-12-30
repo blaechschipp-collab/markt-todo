@@ -14,13 +14,15 @@
 </head>
 <!-- Backen mit der Backshop-Kamera (Benedikt 22.12.2026 17:28: "Dann muss der Mitarbeiter nur noch auswählen ich bin in Billigheim-Ingenheim und
      möchte bis 16 Uhr backen. Dann kommen die Fragen. -> Backen"; 18:16: "das kommt in den leitstand. passe die farben entsprechend an").
-     Ohne Anmeldung wie baeckerei.html. Farben und Kopf aus baeckerei.css. Aufruf auch mit ?markt=<Markt>. -->
+     Ohne Anmeldung wie baeckerei.html. Farben und Kopf aus baeckerei.css. Aufruf mit ?markt=<Markt> aus der Auswahl, ohne Markt fragt die Seite. -->
 <body class="kb">
 <header class="bk-kopf">
   <img src="logo_weiss.png" alt="EDEKA Paul" class="bk-logo">
-  <div class="bk-kopftext"><div class="bk-marke" id="titel">Leitstand · Bäckerei</div><div class="bk-bereich">Backen</div></div>
+  <div class="bk-kopftext"><div class="bk-marke">Leitstand · Bäckerei</div><div class="bk-bereich">Backen</div></div>
   <button type="button" class="bk-anmelden kb-neu" id="neu" hidden>Von vorn</button>
-  <a class="bk-anmelden" id="zurueck" href="baeckerei.html">Zur Bäckerei</a>
+  <a class="bk-anmelden" id="zurueck" href="baeckerei.html">Zur Auswahl</a>
+  <!-- Markt-Schild: in jedem Schritt fest im Kopf (bk_markt.js) -->
+  <div class="bk-markt" id="bkMarkt" hidden></div>
 </header>
 <main class="kb-haupt" id="m" aria-live="polite"></main>
 <noscript><p class="bk-ohnejs">Diese Seite braucht JavaScript.</p></noscript>

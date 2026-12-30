@@ -75,7 +75,7 @@ function karte(H, d, aktuell) {
       e.klein.length ? mit('klein', klapp('Artikel mit weniger als ' + KLEIN + ' € Umsatz (' + e.klein.length + ')', liste(e.klein))) : null,
       e.fertig.length ? mit('fertig', klapp('Schon zugeordnet (' + e.fertig.length + ')', liste(e.fertig))) : null,
       mit('fach', klapp('Welcher Artikel liegt in welchem Fach? (' + bestaetigt + ' von ' + d.faecher.length + ' Fächern bestätigt)', h('div', {},
-        bestaetigt < d.faecher.length ? h('p', { class: 'leise' }, 'Die übrigen Fächer sind ein Vorschlag aus den Etiketten. Bestätigt werden sie am Tablet auf der Seite „Backen mit Kamera“.') : null,
+        bestaetigt < d.faecher.length ? h('p', { class: 'leise' }, 'Die übrigen Fächer sind ein Vorschlag aus den Etiketten. Bestätigt werden sie am Tablet unter Bäckerei, Backen.') : null,
         h('div', { class: 'tafel-rollen', tabindex: '0', role: 'region', 'aria-label': 'Fachbelegung – waagrecht rollbar' }, h('table', { class: 'tafel' },
           h('thead', {}, h('tr', {}, ['Regalteil', 'Reihe', 'Fach', 'Artikel (Regal/Platz)', 'Stand'].map((x) => h('th', { scope: 'col' }, x)))),
           h('tbody', {}, d.faecher.map((f) => h('tr', {}, h('td', {}, SEITE[f.modul]), h('td', {}, String(f.reihe)), h('td', {}, String(f.spalte)),

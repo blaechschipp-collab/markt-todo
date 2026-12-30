@@ -241,3 +241,58 @@ h1{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:34
 .bk-wahl{display:flex;align-items:center;justify-content:center;min-height:200px;padding:20px;border:1px solid var(--linie);border-top:6px solid var(--gelb);border-radius:14px;background:var(--karte);color:var(--text);text-align:center;text-decoration:none;font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:40px;line-height:1.1}
 .bk-wahl:hover,.bk-wahl:active{border-color:var(--gelb)}
 @media(max-width:600px){.bk-start{grid-template-columns:1fr}.bk-wahl{min-height:130px;font-size:32px}.bk-reit{padding:14px 16px}}
+
+/* ===== Marktwahl, Auswahl, Markt-Schild (30.12.2026) ===== */
+.markt-1{--mf:#1f66b8}.markt-2{--mf:#7c3fb4}
+.bk-kopf{flex-wrap:wrap}
+.bk-markt{flex:1 0 100%;display:flex;align-items:center;gap:14px;margin:0 -20px -14px;padding:8px 20px;background:var(--mf);color:#fff}
+.bk-mz{flex:0 0 auto;display:grid;place-items:center;min-width:50px;height:50px;padding:0 8px;background:#fff;color:#06172a;border-radius:8px;font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:32px;line-height:1}
+.markt-2 .bk-mz{border-radius:50%}
+.bk-mn{flex:1;min-width:0;line-height:1.05}
+.bk-mn small{display:block;font-size:14px;font-weight:600}
+.bk-mn b{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:34px;overflow-wrap:anywhere}
+.bk-mw,.kb .bk-mw{flex:0 0 auto;padding:13px 16px;border:2px solid #fff;border-radius:10px;color:#fff;font-weight:700;text-align:center;text-decoration:none}
+.bk-start.drei{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bk-wahl{flex-direction:column;gap:12px}
+.bk-wahl small{font-family:Barlow,sans-serif;font-weight:500;font-size:18px;color:var(--matt)}
+.bk-wahl[class*="markt-"]{background:var(--mf);border-color:var(--mf);color:#fff}
+.bk-wahl .bk-mz{min-width:76px;height:76px;font-size:48px}
+#bkMarktwahl h1{margin-bottom:16px}
+@media(max-width:900px){.bk-start.drei{grid-template-columns:1fr}.bk-start.drei .bk-wahl{min-height:170px}}
+@media(max-width:700px){.bk-markt{margin:0 -12px -10px;padding:6px 12px;gap:10px}.bk-mz{min-width:42px;height:42px;font-size:26px}.bk-mn b{font-size:24px}.bk-mn small{font-size:13px}.bk-mw,.kb .bk-mw{padding:8px 10px;font-size:15px;max-width:92px;line-height:1.15}
+  .bk-start.drei .bk-wahl{min-height:120px}.bk-start.drei{gap:12px}.bk-wahl .bk-mz{min-width:56px;height:56px;font-size:34px}}
+
+/* ===== Auflegeplan (30.12.2026) ===== */
+.al-tage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.al-tag{min-height:70px;padding:8px 12px;border:2px solid var(--linie);border-radius:12px;background:var(--karte);font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:26px;line-height:1.1}
+.al-tag small{display:block;font-family:Barlow,sans-serif;font-weight:600;font-size:15px;color:var(--matt)}
+.al-tag[aria-pressed=true]{background:var(--gelb);border-color:var(--gelb);color:#06172a}
+.al-tag[aria-pressed=true] small{color:#06172a}
+.al-titel{font-size:40px;margin:20px 0 0}
+.al-titel+.bk-karte{margin-top:12px}
+.al-hinweis{border:1px solid rgba(255,221,0,.4);background:rgba(255,221,0,.12);color:var(--gelb);font-weight:600;font-size:19px;border-radius:12px;padding:12px 14px;margin-top:12px}
+.al-summe{margin:8px 0 0;font-size:20px;color:var(--matt)}
+.al-summe b{font-family:"Barlow Condensed",Barlow,sans-serif;font-size:44px;line-height:1.1;color:var(--gelb);margin-right:6px}
+.al-block{margin-top:20px;border:1px solid var(--linie);border-radius:14px;overflow:hidden}
+.al-kopf{display:flex;align-items:center;gap:14px;padding:10px 16px;min-height:64px;background:var(--bp);color:#0c1f3c;cursor:pointer}
+.al-name{flex:1;min-width:0;font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:34px;line-height:1.05}
+.al-klein{font-weight:600;font-size:17px;text-align:right}
+.al-block input{flex:0 0 auto;width:34px;height:34px;margin:0;accent-color:var(--gruen);cursor:pointer}
+.al-liste{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--linie)}
+.al-art{display:grid;grid-template-columns:64px minmax(0,1fr) 34px;gap:14px;align-items:center;min-height:66px;padding:8px 16px;background:var(--karte);cursor:pointer}
+.al-art:last-child:nth-child(odd){grid-column:1/-1}
+.al-art strong{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:44px;line-height:1;text-align:right;color:var(--gelb)}
+.al-art span{font-size:23px;font-weight:600;line-height:1.15;overflow-wrap:break-word;hyphens:auto}
+.al-art small{display:block;font-size:15px;font-weight:500;color:var(--matt)}
+.al-art.fertig strong,.al-art.fertig span{opacity:.5}
+.al-art.fertig span{text-decoration:line-through}
+.al-block.fertig .al-kopf{opacity:.6}
+.al-pruefen{margin-top:20px;border:2px dashed #ffb347;border-radius:14px;padding:12px 16px}
+.al-pruefen h2{margin:0;font-family:"Barlow Condensed",Barlow,sans-serif;font-size:26px}
+.al-pruefen p{margin:4px 0;color:var(--matt)}
+.al-pruefen ul{margin:6px 0 0;padding-left:22px;font-size:19px}
+.al-fuss{color:var(--matt);font-size:15px;margin:16px 0 0}
+.al-fuss b{font-size:18px;color:var(--text)}
+@media(max-width:900px){.al-art{grid-template-columns:50px minmax(0,1fr) 34px;gap:12px;padding:8px 12px}}
+@media(max-width:700px){.al-liste{grid-template-columns:1fr}.al-titel{font-size:30px}.al-tag{font-size:21px}.al-kopf{padding:8px 12px;gap:10px}.al-name{font-size:27px}.al-klein{font-size:14px}.al-art{padding:8px 12px;gap:12px;grid-template-columns:52px minmax(0,1fr) 34px}.al-art span{font-size:20px}.al-art strong{font-size:38px}}
+.bk-hinweis.fehler .bk-knopf{color:var(--text);margin-top:12px}

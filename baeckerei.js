@@ -3,6 +3,8 @@
 // isoWeekOf, nextWorkingWeekdayName, Farbzuordnung). Die mit "ÜBERNOMMEN" markierten Blöcke sind wörtliche Kopien.
 // Die Datei lässt sich auch in node laden (Prüfung des Rechenwegs): Browser-Teile starten nur mit document.
 
+import { MAERKTE, marktAusAdresse, adresse, klasse, zeichen, schild } from "./bk_markt.js";
+
 function formatDate(date){const y=date.getFullYear(),m=String(date.getMonth()+1).padStart(2,"0"),d=String(date.getDate()).padStart(2,"0");return `${y}-${m}-${d}`}
 function formatDateDE(s){if(!s)return"";const [y,m,d]=String(s).slice(0,10).split("-");return `${d}.${m}.${y}`}
 
@@ -563,9 +565,10 @@ export { berlinNow, isoWeekOf, backshopHourFromBucket, nextWorkingWeekdayName, n
    Ab hier nur Browser: Laden als anon, Erfassen, Anzeige
    =================================================================================== */
 let db = null;
+let auflegen = null;         // auflegen.js, erst mit der Seite geladen
 let folgtJetzt = true;      // Bezugszeit läuft mit der Uhr mit, bis Wochentag oder Zeit von Hand geändert werden
 let ansicht = "karten";
-let reiter = "start";        // "start" = zwei Knöpfe · "bestell" = Bestellung · "back" = Backempfehlung (nur Rückfall über #notfall)
+let reiter = "markt";        // "markt" = Marktwahl · "start" = Auswahl · "bestell" = Bestellung · "auflegen" = Auflegeplan · "back" = Backempfehlung (nur Rückfall über #notfall)
 let ladeNr = 0;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -611,24 +614,77 @@ function marktSetzen(m){
   if(reiter === "bestell") fertig.then(loadBestellung, loadBestellung);
 }
 
-/* ===== Ansicht (Benedikt 30.12.2026 14:37: "Im Leitstand wird es nur Backen mit Kamera und Bestellung geben.") =====
-   baeckerei.html = Auswahl mit zwei Knöpfen · #bestellung = Bestellung · #notfall = bisherige Backempfehlung.
-   #notfall ist der Rückfall, falls die Kamera ausfällt, und wird nirgends verlinkt. */
+/* ===== Ansicht (Benedikt 30.12.2026 15:40: "Markt -> Auswahl Backen, Bestellung oder Auflegen") =====
+   baeckerei.html = Marktwahl · ?markt=… = Auswahl mit drei Knöpfen · ?markt=…#bestellung · ?markt=…#auflegen · #notfall = bisherige Backempfehlung.
+   Ohne gültigen Markt kommt immer zuerst die Marktwahl, ein gemerkter Markt wird nicht genommen.
+   #notfall ist der Rückfall, falls die Kamera ausfällt, wird nirgends verlinkt und behält seinen eigenen Markt-Umschalter. */
+const ANKER = {bestellung: "bestell", auflegen: "auflegen", notfall: "back"};
+const anker = () => location.hash.replace(/^#/, "").toLowerCase();
 function ansichtAusAdresse(){
-  const h = location.hash.replace(/^#/, "").toLowerCase();
-  return h === "notfall" ? "back" : h === "bestellung" ? "bestell" : "start";
+  const a = ANKER[anker()] || "start";
+  return a !== "back" && !marktAusAdresse() ? "markt" : a;
 }
 function ansichtZeigen(name){
   reiter = name;
-  const b = reiter === "bestell", s = reiter === "start";
-  $("bkStart").hidden = !s; $("bkReiter").hidden = s; $("bkSteuer").hidden = s;
-  $("bkReiterBack").hidden = ansichtAusAdresse() !== "back";
+  const notfall = ansichtAusAdresse() === "back", m = notfall ? null : marktAusAdresse();
+  const b = reiter === "bestell", s = !b && reiter !== "back";     // s: weder Bestellung noch Rückfall
+  $("bkWarten").hidden = true;
+  $("bkMarktwahl").hidden = reiter !== "markt"; $("bkStart").hidden = reiter !== "start"; $("bkAuflegen").hidden = reiter !== "auflegen";
+  schild($("bkMarkt"), m);
+  document.querySelector(".bk-bereich").textContent = {bestell: "Bestellung", auflegen: "Auflegen"}[notfall ? "" : reiter] || "Bäckerei";
+  document.title = "Leitstand – " + (m ? m + " – " : "") + document.querySelector(".bk-bereich").textContent;
+  const z = $("bkZurueck"), innen = !notfall && (b || reiter === "auflegen");
+  z.textContent = innen ? "Zur Auswahl" : "Zur Anmeldung"; z.href = innen ? adresse(m) : "index.html";
+  if(reiter === "markt") $("bkMarktListe").innerHTML = MAERKTE.map(x => `<a class="bk-wahl ${klasse(x)}" href="${adresse(x, ANKER[anker()] ? anker() : "")}">${zeichen(x)}<span>${esc(x)}</span></a>`).join("");
+  if(reiter === "start") $("bkStart").innerHTML = [["Backen", "backen.html?markt=" + encodeURIComponent(m), "um 11 und um 15 Uhr"], ["Bestellung", adresse(m, "bestellung"), "Ware für das Tiefkühlhaus"], ["Auflegen", adresse(m, "auflegen"), "Bleche für morgens"]]
+    .map(([t, h, k]) => `<a class="bk-wahl" href="${h}"><span>${t}</span><small>${k}</small></a>`).join("");
+  $("bkReiter").hidden = !notfall; $("bkSteuer").hidden = s; $("bkMaerkte").parentNode.hidden = !notfall;
+  $("bkReiterBack").hidden = !notfall;
   $("bkReiterBack").classList.toggle("aktiv", !b);
   $("bkReiterBestell").classList.toggle("aktiv", b);
   $("bkZeitraum").hidden = b;
   $("bkSteuerBack").hidden = b; $("bkSeiteBack").hidden = b || s;
   $("bkSteuerBestell").hidden = !b; $("bkSeiteBestell").hidden = !b;
 }
+/* Nach jedem Wechsel der Adresse (Knopf, Zurück-Taste, Neuladen): Ansicht und Markt genau nach der Adresse */
+let gezeigt = "", startFehler = "";
+async function adresseAnwenden(){
+  const a = ansichtAusAdresse(), m = marktAusAdresse(), stand = a + "|" + (m || "") + "|" + !!db;
+  if(stand === gezeigt) return;
+  const neu = gezeigt.split("|").slice(0, 2).join("|") !== a + "|" + (m || "");
+  gezeigt = stand;
+  if(a !== "auflegen" && auflegen) auflegen.auflegenVerlassen();
+  ansichtZeigen(a);
+  if(neu) window.scrollTo(0, 0);
+  if(!db){
+    if(a === "bestell" || a === "auflegen") $(a === "bestell" ? "bkBestellInhalt" : "bkAuflegen").innerHTML = startFehler || `<div class="bk-karte bk-hinweis">Lade ...</div>`;
+    return;
+  }
+  if(a === "back"){
+    let gemerkt = m;
+    try{ gemerkt = gemerkt || localStorage.getItem("ls_backshopMarket"); }catch(e){}
+    marktSetzen(BACKSHOP_MARKETS.includes(gemerkt) ? gemerkt : BACKSHOP_MARKETS[0]);
+    return;
+  }
+  ladeNr++;                                                          // ein Laden des Rückfalls darf hier nichts mehr zeichnen
+  if(!m) return;
+  backshopState.market = m;
+  backshopVerfahrenAnwenden();                                       // Bildrahmen des Rückfalls entladen
+  try{ localStorage.setItem("ls_backshopMarket", m); }catch(e){}     // nur für den Rückfall #notfall
+  if(a === "bestell"){
+    // Nie Zahlen des anderen Marktes oder von gestern stehen lassen
+    const heute = berlinNow().dateISO;
+    if(bestellState.tag !== heute) bestellState.voll = [];
+    if(bestellState.tag !== heute || backshopState.rowsMarket !== m){ backshopState.rows = []; backshopState.rowsMarket = null; }
+    bestellState.tag = heute;
+    $("bkBestellInhalt").innerHTML = `<div class="bk-karte bk-hinweis">Lade ...</div>`;
+    loadBestellung();
+  } else if(a === "auflegen") auflegen.auflegenZeigen({ort: $("bkAuflegen"), markt: m, laden: auflegeZeilen});
+}
+// Verkäufe vor 12 Uhr der letzten Wochen, über den Jahreswechsel (Kalenderwoche 52, 53, 1) mit zwei Bereichen
+const auflegeZeilen = (m, fenster) => fetchAllPaged(() => db.from("backshop_sales").select("market,article_no,article_name,year,iso_week,weekday,hour,menge")
+  .eq("market", m).lt("hour", 12).or(fenster.map(f => `and(year.eq.${f.jahr},iso_week.gte.${f.von},iso_week.lte.${f.bis})`).join(","))
+  .order("year").order("iso_week").order("weekday").order("hour").order("article_no").order("id"), {wiederholen: 2});
 function reiterSetzen(name){
   ansichtZeigen(name);
   if(reiter === "bestell") loadBestellung();
@@ -681,6 +737,7 @@ async function loadBestellung(){
       if(nr !== bestellLadeNr) return;
       bestellState.voll = nurAktuellenOrdersatz(data);
     }catch(e){
+      if(nr !== bestellLadeNr) return;
       content.innerHTML = `<div class="bk-karte bk-hinweis fehler">Fehler beim Laden des Ordersatzes: ${esc(e.message || e)}<br><button class="bk-knopf" data-akt="bestell-neu">Erneut versuchen</button></div>`;
       return;
     }
@@ -697,6 +754,7 @@ async function loadBestellung(){
       if(nr !== bestellLadeNr || market !== markt()) return;
       backshopState.rows = rows || []; backshopState.rowsMarket = market;
     }catch(e){
+      if(nr !== bestellLadeNr || market !== markt()) return;
       content.innerHTML = `<div class="bk-karte bk-hinweis fehler">Fehler: ${esc(e.message || e)}<br><button class="bk-knopf" data-akt="bestell-neu">Erneut versuchen</button></div>`;
       return;
     }
@@ -709,6 +767,7 @@ async function loadBestellung(){
 function renderBestellung(){
   const content = $("bkBestellInhalt");
   const market = markt();
+  if(bestellState.voll.length && backshopState.rowsMarket !== market) return;     // Verkäufe dieses Marktes laden noch
   if(!bestellState.voll.length){
     content.innerHTML = `<div class="bk-karte bk-hinweis">Noch kein Ordersatz hochgeladen.</div>`;
     return;
@@ -1115,12 +1174,24 @@ function renderBackshop(){
 }
 
 async function start(){
-  ansichtZeigen(ansichtAusAdresse());
-  window.addEventListener("hashchange", () => { if(db) reiterSetzen(ansichtAusAdresse()); else ansichtZeigen(ansichtAusAdresse()); });
-  const [{createClient}, cfg] = await Promise.all([
+  adresseAnwenden();
+  window.addEventListener("popstate", adresseAnwenden);
+  window.addEventListener("hashchange", adresseAnwenden);
+  // Knöpfe innerhalb der Seite ohne Neuladen, jede Stufe bekommt ihren Eintrag für die Zurück-Taste
+  document.addEventListener("click", ev => {
+    const a = ev.target.closest('a[href^="baeckerei.html"]');
+    if(!a || a.target || ev.defaultPrevented || ev.button || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+    const u = new URL(a.href);
+    ev.preventDefault();
+    history.pushState(null, "", location.pathname + u.search + u.hash);
+    adresseAnwenden();
+  });
+  const [{createClient}, cfg, al] = await Promise.all([
     import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"),
-    import("./config.js")
+    import("./config.js"),
+    import("./auflegen.js")
   ]);
+  auflegen = al;
   // Ohne Anmeldung: keine Sitzung speichern, Zugriff als anon
   db = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY, {auth: {persistSession: false, autoRefreshToken: false, detectSessionInUrl: false}});
   $("bkMaerkte").innerHTML = BACKSHOP_MARKETS.map(m => `<button class="bk-seg" data-markt="${esc(m)}">${esc(m)}</button>`).join("");
@@ -1161,23 +1232,19 @@ async function start(){
   document.addEventListener("toggle", ev => { if(ev.target.id === "bkFoto" && ev.target.open) fotosZeigen(); }, true);
   // Tablet läuft den ganzen Tag: Uhrzeit minütlich nachführen, solange nichts von Hand eingestellt ist
   setInterval(async () => {
-    if(!folgtJetzt || backshopMode !== "today" || document.hidden) return;
+    if(!folgtJetzt || backshopMode !== "today" || document.hidden || ansichtAusAdresse() !== "back") return;
     if(document.activeElement && document.activeElement.id === "bkSuche") return;
     jetztSetzen();
     if(backshopState.bakedDate !== berlinNow().dateISO || new Date().getMinutes() % 5 === 0) await fetchBackshopBakedToday();
     renderBackshop();
   }, 60000);
-  let gemerkt = null;
-  try{ gemerkt = new URLSearchParams(location.search).get("markt") || localStorage.getItem("ls_backshopMarket"); }catch(e){}
-  marktSetzen(BACKSHOP_MARKETS.includes(gemerkt) ? gemerkt : BACKSHOP_MARKETS[0]);
+  adresseAnwenden();
 }
 if(typeof document !== "undefined"){
   // Nur auf der Bäckerei-Seite starten: baeckerei_upload.js bindet diese Datei auch auf anderen Seiten ein (nur Rechenfunktionen)
   const los = () => document.getElementById("bkMaerkte") && start().catch(e => {
-    const c = document.getElementById("bkInhalt");
-    if(c) c.innerHTML = `<div class="bk-karte bk-hinweis fehler">Die Seite konnte nicht gestartet werden: ${esc(e.message || e)}</div>`;
-    const b = document.getElementById("bkBestellInhalt");
-    if(b && c) b.innerHTML = c.innerHTML;
+    startFehler = `<div class="bk-karte bk-hinweis fehler" role="alert">Die Seite konnte nicht gestartet werden. Bitte prüfen Sie das WLAN und laden Sie die Seite neu.<br><span class="bk-klein">${esc(e.message || e)}</span></div>`;
+    for(const id of ["bkInhalt", "bkBestellInhalt", "bkAuflegen"]){ const c = document.getElementById(id); if(c) c.innerHTML = startFehler; }
   });
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", los); else los();
 }

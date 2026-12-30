@@ -7,6 +7,7 @@
    Kennt die Funktion den Regalplan noch nicht, fragt die Seite wie bisher.
    Keine Inline-Skripte und keine Inline-Styles (Content-Security-Policy des Leitstands). */
 import * as cfg from "./config.js";
+import { marktAusAdresse, adresse, klasse, zeichen, schild } from "./bk_markt.js";
 // Backprogramme: Kopie wie in baeckerei_bild.js. Änderungen dort bitte hier nachziehen.
 const ORDERSATZ_SECTIONS = [
   {key: "broetchen",        title: "🟡 Brötchen (Gelb)",          cls: "bs-color-yellow"},
@@ -104,28 +105,28 @@ async function standHolen() {
 }
 
 // ---- 1 Markt, 2 Backen bis -------------------------------------------------------
-function zeigen(h, titel) { LAUF_NR++; m.innerHTML = h; document.getElementById("titel").textContent = titel || (st.markt || "Leitstand · Bäckerei"); document.getElementById("neu").hidden = !st.markt; m.querySelectorAll("[data-w]").forEach(i => { i.style.width = i.dataset.w + "%"; }); scrollTo(0, 0); return LAUF_NR; }
+function zeigen(h) { LAUF_NR++; m.innerHTML = h; document.getElementById("neu").hidden = !st.markt; m.querySelectorAll("[data-w]").forEach(i => { i.style.width = i.dataset.w + "%"; }); scrollTo(0, 0); return LAUF_NR; }
 const an = (id, fn) => { document.getElementById(id).onclick = fn; };
 function fehlerZeigen(e, nochmal) {
   zeigen(`<div class="kb-meldung schlecht">${esc(e.message)}</div><button class="kb-k haupt" id="w">Noch einmal versuchen</button>`);
   an("w", nochmal);
 }
+// Nur ohne gültigen Markt in der Adresse. Der Markt wechselt nie innerhalb der Seite: Jeder Markt hat seine eigene Adresse und lädt neu,
+// deshalb kann hier kein Lauf des anderen Marktes stehen bleiben (Benedikt 30.12.2026 15:41).
 function marktFragen() {
-  st.markt = st.bis = null;
-  zeigen(`<h1>In welchem Markt sind Sie?</h1><div class="kb-wahl">${Object.keys(SCHLUSS).map(k => `<button class="kb-k" data-k="${k}">${k}</button>`).join("")}</div>`);
-  m.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { st.markt = b.dataset.k; bisFragen(); });
+  zeigen(`<h1>In welchem Markt sind Sie?</h1><nav class="bk-start" aria-label="Markt">${Object.keys(SCHLUSS).map(k => `<a class="bk-wahl ${klasse(k)}" href="backen.html?markt=${encodeURIComponent(k)}">${zeichen(k)}<span>${k}</span></a>`).join("")}</nav>`);
 }
 // Benedikt 28.12.2026 13:34: "wir lassen zukünftig Aufsetzen bis um 12 Uhr. Backen um 11 Uhr für bis 16 Uhr und um 15 Uhr für bis 21/20 Uhr."
 // Die Frage "bis wann" entfällt damit, die Uhrzeit entscheidet. Die andere Zeit bleibt auf der Backliste wählbar.
 // Ware ist eine Stunde nach dem Backen im Regal: unter zwei Stunden lohnt es nicht, bis Ladenschluss reicht gut eine
-const AUFSETZEN_BIS = 10;                                              // Uhr: vorher gilt der Aufsetzplan, ab dann wird für 11 Uhr gerechnet
+const AUFSETZEN_BIS = 10;                                              // Uhr: vorher gilt der Auflegeplan, ab dann wird für 11 Uhr gerechnet
 const bisWahl = () => [16, SCHLUSS[st.markt]].filter(b => b * 60 - jetzt().getHours() * 60 - jetzt().getMinutes() >= (b === SCHLUSS[st.markt] ? 75 : 121) && b > jetzt().getHours() + 1);
 function bisFragen(trotzdem) {
   const w = bisWahl();
   if (!w.length) { zeigen(`<div class="kb-meldung">Heute wird nichts mehr rechtzeitig fertig. Um ${SCHLUSS[st.markt]} Uhr ist Ladenschluss.</div>`); return; }
   if (trotzdem !== true && jetzt().getHours() < AUFSETZEN_BIS) {
-    zeigen(`<h1>Morgens gilt der Aufsetzplan</h1><div class="kb-meldung">Die aufgesetzten Bleche reichen bis 12 Uhr. Gebacken wird wieder um 11 Uhr für bis 16 Uhr und um 15 Uhr für bis ${SCHLUSS[st.markt]} Uhr.</div>
-      <button class="kb-k" id="jetzt">Trotzdem jetzt rechnen</button>`);
+    zeigen(`<h1>Morgens gilt der Auflegeplan</h1><div class="kb-meldung">Die aufgelegten Bleche reichen bis 12 Uhr. Gebacken wird wieder um 11 Uhr für bis 16 Uhr und um 15 Uhr für bis ${SCHLUSS[st.markt]} Uhr.</div>
+      <div class="kb-wahlbild"><a class="kb-k haupt kb-knopflink" href="${adresse(st.markt, "auflegen")}">Zum Auflegeplan</a><button class="kb-k" id="jetzt">Trotzdem jetzt rechnen</button></div>`);
     return an("jetzt", () => bisFragen(true));
   }
   st.bis = w[0]; standPruefen();                                       // bis 14 Uhr: 16 Uhr, danach Ladenschluss
@@ -569,6 +570,9 @@ function listeZeigen(e) {
   });
 }
 
-document.getElementById("neu").onclick = () => fest ? bisFragen() : marktFragen();
-const q = new URLSearchParams(location.search), fest = q.get("markt") in SCHLUSS ? q.get("markt") : null;
-if (fest) { st.markt = fest; bisFragen(); } else marktFragen();
+document.getElementById("neu").onclick = () => bisFragen();
+st.markt = marktAusAdresse();
+schild(document.getElementById("bkMarkt"), st.markt);
+document.getElementById("zurueck").href = adresse(st.markt);
+document.title = "Leitstand – " + (st.markt ? st.markt + " – " : "") + "Backen";
+if (st.markt) bisFragen(); else marktFragen();

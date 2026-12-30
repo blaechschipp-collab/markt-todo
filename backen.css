@@ -66,4 +66,5 @@
 .kb-uhrzeit.alt b{color:#ffb347}
 .kb-meldung p{margin:4px 0}
 @media(max-width:700px){.kb-haupt{padding:10px 12px 50px}.kb .bk-logo{display:none}.kb .bk-bereich{font-size:20px}.kb .bk-anmelden{padding:10px;font-size:15px}.kb-bild{height:220px}}
-@media(max-width:480px){.kb-neu:not([hidden])+.bk-anmelden{display:none}}
+.kb .kb-knopflink{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;color:#06172a}
+.kb .bk-wahl{color:#fff}

@@ -15,15 +15,16 @@
 <header class="bk-kopf">
   <img src="logo_weiss.png" alt="EDEKA Paul" class="bk-logo">
   <div class="bk-kopftext"><div class="bk-marke">Leitstand</div><div class="bk-bereich">Bäckerei</div></div>
-  <a class="bk-anmelden" href="index.html">Zur Anmeldung</a>
+  <a class="bk-anmelden" id="bkZurueck" href="index.html">Zur Anmeldung</a>
+  <!-- Markt-Schild: auf jeder Seite fest im Kopf (bk_markt.js) -->
+  <div class="bk-markt" id="bkMarkt" hidden></div>
 </header>
 
 <main class="bk-haupt">
-  <!-- Seit 30.12.2026 nur noch „Backen mit Kamera“ und „Bestellung“ (Benedikt 14:37). Rückfall: Aufruf mit #notfall, siehe baeckerei.js. -->
-  <nav class="bk-start" id="bkStart" aria-label="Auswahl">
-    <a class="bk-wahl" href="backen.html">Backen mit Kamera</a>
-    <a class="bk-wahl" href="#bestellung">Bestellung</a>
-  </nav>
+  <!-- Seit 30.12.2026 (Benedikt 15:40): Markt, dann Backen, Bestellung oder Auflegen. Rückfall: Aufruf mit #notfall, siehe baeckerei.js. -->
+  <p class="bk-karte bk-hinweis" id="bkWarten">Einen Moment ...</p>
+  <section id="bkMarktwahl" hidden><h1>In welchem Markt sind Sie?</h1><nav class="bk-start" id="bkMarktListe" aria-label="Markt"></nav></section>
+  <nav class="bk-start drei" id="bkStart" aria-label="Auswahl" hidden></nav>
   <nav class="bk-reiter" id="bkReiter" aria-label="Bereich" hidden>
     <a class="bk-reit kb-link" href="backen.html">Backen mit Kamera</a>
     <button class="bk-reit" id="bkReiterBack" data-akt="reiter-back" hidden>Backempfehlung</button>
@@ -88,6 +89,7 @@
       <iframe id="bkBildRahmen" class="bk-rahmen" title="Backempfehlung aus Regalfoto" allow="camera"></iframe>
     </section>
   </div>
+  <section id="bkAuflegen" hidden></section>
   <div id="bkSeiteBestell" hidden>
     <section id="bkBestellInhalt"><div class="bk-karte bk-hinweis">Lade ...</div></section>
   </div>
