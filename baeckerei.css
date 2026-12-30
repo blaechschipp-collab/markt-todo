@@ -235,3 +235,9 @@ h1{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:34
 
 /* Backen mit der Backshop-Kamera (23.12.2026) */
 .kb-link{text-decoration:none;white-space:nowrap}
+
+/* ===== Auswahl mit zwei Knöpfen (30.12.2026) ===== */
+.bk-start{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:10px}
+.bk-wahl{display:flex;align-items:center;justify-content:center;min-height:200px;padding:20px;border:1px solid var(--linie);border-top:6px solid var(--gelb);border-radius:14px;background:var(--karte);color:var(--text);text-align:center;text-decoration:none;font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:40px;line-height:1.1}
+.bk-wahl:hover,.bk-wahl:active{border-color:var(--gelb)}
+@media(max-width:600px){.bk-start{grid-template-columns:1fr}.bk-wahl{min-height:130px;font-size:32px}.bk-reit{padding:14px 16px}}

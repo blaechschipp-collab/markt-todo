@@ -565,7 +565,7 @@ export { berlinNow, isoWeekOf, backshopHourFromBucket, nextWorkingWeekdayName, n
 let db = null;
 let folgtJetzt = true;      // Bezugszeit läuft mit der Uhr mit, bis Wochentag oder Zeit von Hand geändert werden
 let ansicht = "karten";
-let reiter = "back";         // "back" = Backempfehlung (heute / für morgen) · "bestell" = Bestellung
+let reiter = "start";        // "start" = zwei Knöpfe · "bestell" = Bestellung · "back" = Backempfehlung (nur Rückfall über #notfall)
 let ladeNr = 0;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -611,16 +611,28 @@ function marktSetzen(m){
   if(reiter === "bestell") fertig.then(loadBestellung, loadBestellung);
 }
 
-/* ===== Reiter (wie showBackshopSubTab): Backempfehlung mit Heute / Für morgen · Bestellung ===== */
-function reiterSetzen(name){
-  reiter = name === "bestell" ? "bestell" : "back";
-  const b = reiter === "bestell";
+/* ===== Ansicht (Benedikt 30.12.2026 14:37: "Im Leitstand wird es nur Backen mit Kamera und Bestellung geben.") =====
+   baeckerei.html = Auswahl mit zwei Knöpfen · #bestellung = Bestellung · #notfall = bisherige Backempfehlung.
+   #notfall ist der Rückfall, falls die Kamera ausfällt, und wird nirgends verlinkt. */
+function ansichtAusAdresse(){
+  const h = location.hash.replace(/^#/, "").toLowerCase();
+  return h === "notfall" ? "back" : h === "bestellung" ? "bestell" : "start";
+}
+function ansichtZeigen(name){
+  reiter = name;
+  const b = reiter === "bestell", s = reiter === "start";
+  $("bkStart").hidden = !s; $("bkReiter").hidden = s; $("bkSteuer").hidden = s;
+  $("bkReiterBack").hidden = ansichtAusAdresse() !== "back";
   $("bkReiterBack").classList.toggle("aktiv", !b);
   $("bkReiterBestell").classList.toggle("aktiv", b);
   $("bkZeitraum").hidden = b;
-  $("bkSteuerBack").hidden = b; $("bkSeiteBack").hidden = b;
+  $("bkSteuerBack").hidden = b; $("bkSeiteBack").hidden = b || s;
   $("bkSteuerBestell").hidden = !b; $("bkSeiteBestell").hidden = !b;
-  if(b) loadBestellung(); else renderBackshop();
+}
+function reiterSetzen(name){
+  ansichtZeigen(name);
+  if(reiter === "bestell") loadBestellung();
+  else if(reiter === "back"){ backshopVerfahrenAnwenden(); renderBackshop(); }
 }
 
 /* ===== Verfahren (wie backshopVerfahrenAnwenden, markt-todo.html Zeile 4227) =====
@@ -637,7 +649,7 @@ function backshopVerfahrenAnwenden(){
   let gemerkt = null;
   try{ gemerkt = localStorage.getItem("ls_backshopVerfahren"); }catch(e){}
   sel.value = beta ? (gemerkt === "bild" ? "bild" : "bisher") : "bisher";
-  const bild = beta && sel.value === "bild";
+  const bild = beta && sel.value === "bild" && reiter === "back";   // sonst lädt die Foto-Seite unsichtbar mit
   $("bkSumme").hidden = bild;
   $("bkInhalt").hidden = bild;
   box.hidden = !bild;
@@ -1103,6 +1115,8 @@ function renderBackshop(){
 }
 
 async function start(){
+  ansichtZeigen(ansichtAusAdresse());
+  window.addEventListener("hashchange", () => { if(db) reiterSetzen(ansichtAusAdresse()); else ansichtZeigen(ansichtAusAdresse()); });
   const [{createClient}, cfg] = await Promise.all([
     import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"),
     import("./config.js")
@@ -1162,6 +1176,8 @@ if(typeof document !== "undefined"){
   const los = () => document.getElementById("bkMaerkte") && start().catch(e => {
     const c = document.getElementById("bkInhalt");
     if(c) c.innerHTML = `<div class="bk-karte bk-hinweis fehler">Die Seite konnte nicht gestartet werden: ${esc(e.message || e)}</div>`;
+    const b = document.getElementById("bkBestellInhalt");
+    if(b && c) b.innerHTML = c.innerHTML;
   });
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", los); else los();
 }

@@ -19,12 +19,17 @@
 </header>
 
 <main class="bk-haupt">
-  <nav class="bk-reiter" aria-label="Bereich">
+  <!-- Seit 30.12.2026 nur noch „Backen mit Kamera“ und „Bestellung“ (Benedikt 14:37). Rückfall: Aufruf mit #notfall, siehe baeckerei.js. -->
+  <nav class="bk-start" id="bkStart" aria-label="Auswahl">
+    <a class="bk-wahl" href="backen.html">Backen mit Kamera</a>
+    <a class="bk-wahl" href="#bestellung">Bestellung</a>
+  </nav>
+  <nav class="bk-reiter" id="bkReiter" aria-label="Bereich" hidden>
     <a class="bk-reit kb-link" href="backen.html">Backen mit Kamera</a>
-    <button class="bk-reit aktiv" id="bkReiterBack" data-akt="reiter-back">Backempfehlung</button>
+    <button class="bk-reit" id="bkReiterBack" data-akt="reiter-back" hidden>Backempfehlung</button>
     <button class="bk-reit" id="bkReiterBestell" data-akt="reiter-bestell">Bestellung</button>
   </nav>
-  <section class="bk-karte bk-steuer">
+  <section class="bk-karte bk-steuer" id="bkSteuer" hidden>
     <div class="bk-zeile">
       <div class="bk-segmente" id="bkMaerkte" aria-label="Markt"></div>
       <div class="bk-segmente" id="bkZeitraum" aria-label="Zeitraum">
@@ -74,7 +79,7 @@
     </div>
   </section>
 
-  <div id="bkSeiteBack">
+  <div id="bkSeiteBack" hidden>
     <section class="bk-summe" id="bkSumme"></section>
     <section id="bkInhalt"><div class="bk-karte bk-hinweis">Lade ...</div></section>
     <!-- Verfahren "Bild (BETA)": wie in der heutigen App die Foto-Seite im Rahmen, Markt fest aus der Auswahl oben -->
@@ -84,7 +89,7 @@
     </section>
   </div>
   <div id="bkSeiteBestell" hidden>
-    <section id="bkBestellInhalt"></section>
+    <section id="bkBestellInhalt"><div class="bk-karte bk-hinweis">Lade ...</div></section>
   </div>
 </main>
 <div class="bk-meldung" id="bkMeldung" role="status" aria-live="polite"></div>

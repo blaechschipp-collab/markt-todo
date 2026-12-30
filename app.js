@@ -131,7 +131,7 @@ function zeigeTor(...inhalt) {
     h('div', { class: 'tor-karte' }, h('img', { class: 'tor-logo', src: 'logo_weiss.png', alt: LOGO_ALT }), inhalt),
     h('div', { class: 'tor-trenner', 'aria-hidden': 'true' }, 'oder'),
     h('div', { class: 'tor-karte tor-baeckerei' },
-      h('a', { class: 'knopf knopf-gross knopf-gelb', href: BAECKEREI_SEITE }, 'Bäckerei – Backempfehlung'),
+      h('a', { class: 'knopf knopf-gross knopf-gelb', href: BAECKEREI_SEITE }, 'Bäckerei'),
       h('p', { class: 'leise' }, 'Ohne Anmeldung'))));
 }
 

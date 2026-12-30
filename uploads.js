@@ -354,7 +354,7 @@ async function zeigeUploads(H, ort, zeig, aktuell) {
       h('label', { class: 'feld' }, h('span', {}, 'Dateien auswählen (Excel, CSV, PDF)'), autoEingabe), h('div', { class: 'reihe' }, autoTasten), autoZiel),
     h('section', { class: 'karte' }, h('h2', {}, 'Datenstand'),
       h('p', { class: 'leise' }, 'Die Marktdaten lädt der stündliche Lauf auf dem Büro-PC weiter über meinMarkt hoch. Diese Seite ist der Handweg – beide schreiben in dieselben Tabellen.'), standOrt),
-    h('section', { class: 'karte' }, h('h2', {}, 'Bäckerei'), h('p', { class: 'leise' }, 'Grundlage der Backempfehlung und der Bestellempfehlung auf der Bäckerei-Seite.'),
+    h('section', { class: 'karte' }, h('h2', {}, 'Bäckerei'), h('p', { class: 'leise' }, 'Grundlage für „Backen mit Kamera“ und die Bestellung auf der Bäckerei-Seite.'),
       h('div', { class: 'upl-raster' }, BAECKEREI.map((b) => kasten(H, b, neuStand)))),
     h('details', { class: 'karte upl-einzeln' }, h('summary', {}, h('h2', {}, 'Einzelne Berichte hochladen')),
       h('p', { class: 'leise' }, 'Dieselben Felder wie im Admin-Bereich von meinMarkt – für den Fall, dass eine Datei nicht erkannt wird.'),
