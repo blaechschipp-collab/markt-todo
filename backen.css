@@ -59,5 +59,11 @@
 .kb-meldung.gut{display:block;border-color:var(--gruen);background:rgba(47,191,113,.14)}
 .kb-meldung.schlecht{border-color:var(--rot);background:rgba(255,107,94,.14)}
 .kb summary{cursor:pointer;color:var(--matt);min-height:44px;padding:10px 0}
+.kb-uhrzeit{background:var(--karte);border:1px solid var(--linie);border-radius:14px;padding:18px 16px;text-align:center;margin:12px 0}
+.kb-uhrzeit b{display:block;font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;font-size:104px;line-height:1;color:var(--gelb)}
+.kb-uhrzeit span{font-size:22px;font-weight:600}
+.kb-uhrzeit.alt{border-color:#ffb347}
+.kb-uhrzeit.alt b{color:#ffb347}
+.kb-meldung p{margin:4px 0}
 @media(max-width:700px){.kb-haupt{padding:10px 12px 50px}.kb .bk-logo{display:none}.kb .bk-bereich{font-size:20px}.kb .bk-anmelden{padding:10px;font-size:15px}.kb-bild{height:220px}}
 @media(max-width:480px){.kb-neu:not([hidden])+.bk-anmelden{display:none}}

@@ -1,4 +1,7 @@
-/* Leitstand – Backen mit der Backshop-Kamera (22.12.2026). Nimmt den letzten Lauf der Kamera (backshop_foto, von = Kamera), fragt nur nach,
+/* Leitstand – Backen mit der Backshop-Kamera (22.12.2026).
+   Seit 29.12.2026 (Benedikt 21:14): Ein Knopfdruck zählt sofort aus dem letzten guten Bild, das die Kamera bereitgelegt hat (Edge Function backen-schnell,
+   Standdatei backshop/<Markt>/bereit/stand.json). Fehlt es, ist es gesperrt oder zu alt, gilt der bisherige Weg weiter unten.
+   Bisheriger Weg: Nimmt den letzten Lauf der Kamera (backshop_foto, von = Kamera), fragt nur nach,
    was unsicher ist, und rechnet mit der Edge Function backempfehlung-kamera (v35, Angabe "bis"; meinMarkt behaelt backempfehlung v34, Benedikt 23.12.2026). Neuestes Bild anfordern: db/78_backshop_kamera.sql, Zeit des neuesten Bilds: db/80_backshop_kamera_bild.sql.
    Regalplan (26.12.2026, db/79_backshop_regalplan.sql): Die Funktion liefert je Fach die festgelegten Artikel und nur die Fragen, die wirklich offen sind.
    Kennt die Funktion den Regalplan noch nicht, fragt die Seite wie bisher.
@@ -50,6 +53,7 @@ const SB_KEY = cfg.SUPABASE_ANON_JWT || cfg.SUPABASE_KEY;                  // of
 const VON = "Leitstand Kamera";
 const H = { "Authorization": "Bearer " + SB_KEY, "apikey": SB_KEY };
 const SCHLUSS = { "Billigheim-Ingenheim": 21, "Steinfeld": 20 };       // wie LADENSCHLUSS in backempfehlung
+const BILD_ALT = 15, TEIL_ALT = 15, SCHNELL_MAX = 120;                   // Minuten: ab hier Hinweis „Bild ist alt“ / Regalteil deutlich älter als das neueste Bild / danach bisheriger Weg
 const EMPFOHLEN = 30, ALT = 240, NEUESTES = 44;                         // Minuten: berechnetes Bild empfohlen / noch wählbar; so alt darf das neueste Bild sein (Kamera: 45)
 const REGAL = { 1: "links", 2: "Mitte", 3: "rechts" };
 const m = document.getElementById("m");
@@ -127,11 +131,106 @@ function bisFragen(trotzdem) {
   st.bis = w[0]; standPruefen();                                       // bis 14 Uhr: 16 Uhr, danach Ladenschluss
 }
 
-// ---- 3 Kamerastand -------------------------------------------------------------
+// ---- 3 Auf Knopfdruck aus dem bereitgelegten Bild ----------------------------------
+// Benedikt 29.12.2026 21:14: "wir werten auf Knopfdruck aus, nicht zu festen Zeiten. mache den Ablauf ideal, sodass aus dem letzten guten Bild direkt eine Berechnung gemacht wird."
+const seit = d => { const n = Math.max(0, Math.round((jetzt() - d) / 60000)); return n < 1 ? "gerade eben" : n < 90 ? `vor ${n} ${n === 1 ? "Minute" : "Minuten"}` : `vor ${Math.floor(n / 60)} Std. ${n % 60} Min.`; };
+const BEREIT = () => `/storage/v1/object/%/backshop/${encodeURIComponent(st.markt)}/bereit/`;
+const heute = () => { const d = jetzt(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+// Was liegt bereit? null = nichts Brauchbares, dann gilt der bisherige Weg
+async function bereitHolen() {
+  let r;
+  try { r = await fetch(SB_URL + BEREIT().replace("%", "authenticated") + "stand.json?p=" + Date.now(), { headers: H, cache: "no-store" }); }
+  catch (_) { throw new Error("Keine Verbindung. Bitte WLAN prüfen und noch einmal versuchen."); }
+  const j = r.ok ? await r.json().catch(() => null) : null;
+  if (j?.fassung !== 1 || j.gesperrt) return null;
+  const teile = [1, 2, 3].map(m => ({ m, k: String(j.module?.[m]?.aufnahme || "") })).filter(t => t.k.startsWith(heute())).map(t => ({ ...t, zeit: kennungZeit(t.k) }));
+  if (!teile.length) return null;
+  const neu = teile.reduce((a, t) => t.k > a.k ? t : a), alter = (jetzt() - neu.zeit) / 60000;
+  if (alter > SCHNELL_MAX) return null;
+  return { kennung: neu.k, zeit: neu.zeit, alter, alt: teile.filter(t => neu.zeit - t.zeit >= TEIL_ALT * 60000), fehlt: [1, 2, 3].filter(m => !teile.some(t => t.m === m)) };
+}
+async function standPruefen() {
+  const nr = zeigen(`<h1>Einen Moment …</h1><p class="kb-leise">Das letzte Bild der Kamera wird geladen.</p>`);
+  try {
+    const mk = encodeURIComponent(st.markt);
+    st.vorab = ruf(`/rest/v1/backshop_artikel?markt=eq.${mk}&select=sap_artnr,bezeichnung,gtin&order=bezeichnung`); st.vorab.catch(() => {});
+    const laden = async () => { const b = await bereitHolen(); if (!b) return null;
+      const [[g], k] = await Promise.all([ruf(`/rest/v1/backshop_foto?markt=eq.${mk}&abgehakt_am=gte.${b.zeit.toISOString()}&order=abgehakt_am.desc&limit=1&select=abgehakt_am`), rpc("backshop_kamera_stand", { p_markt: st.markt }).catch(() => null)]);
+      return { ...b, gebacken: g ? new Date(g.abgehakt_am) : null, weg: k?.erreichbar === false }; };
+    const b = await laden(); if (nr !== LAUF_NR) return;
+    if (!b) return bisherPruefen();
+    bildZeigen(b, laden);
+  } catch (e) { if (nr === LAUF_NR) fehlerZeigen(e, standPruefen); }
+}
+const regalName = m => `Regal ${m} (${REGAL[m]})`;
+function bildZeigen(b, laden) {
+  const inhalt = b => {
+    const n = Math.floor((jetzt() - b.zeit) / 60000), alt = n >= BILD_ALT, neuErst = (alt || !!b.gebacken) && !b.weg;
+    const text = [b.gebacken ? `Seit diesem Bild wurde gebacken (${uhr(b.gebacken)} Uhr). Die neue Ware fehlt darauf.` : "", alt ? `Das Bild ist schon ${n} Minuten alt.` : "",
+      ...b.alt.map(t => `${regalName(t.m)} war verdeckt. Dort ist das Bild von ${uhr(t.zeit)} Uhr.`), ...b.fehlt.map(m => `${regalName(m)} war bisher verdeckt. Von dort gibt es heute noch kein Bild.`),
+      b.weg && (alt || b.gebacken || b.alt.length || b.fehlt.length) ? "Die Kamera ist gerade nicht erreichbar, ein neues Bild geht deshalb nicht." : ""].filter(Boolean);
+    const rechnen = `<button class="kb-k${neuErst ? "" : " haupt"}" id="los">${neuErst ? "Trotzdem mit diesem Bild rechnen" : "Backliste berechnen"}</button>`;
+    const neu = `<button class="kb-k${neuErst ? " haupt" : ""}" id="bild">Neues Bild machen<small>dauert ein bis zwei Minuten, bitte nicht vor dem Regal stehen</small></button>`;
+    return `<h1>Letztes Bild vom Regal</h1><div class="kb-uhrzeit${text.length ? " alt" : ""}"><b>${uhr(b.zeit)}</b><span>Uhr, ${seit(b.zeit)}</span></div>
+      ${text.length ? `<div class="kb-meldung">${text.map(t => `<p>${t}</p>`).join("")}</div>` : ""}<p class="kb-leise">Backen für bis ${st.bis} Uhr</p>
+      <div class="kb-wahlbild">${neuErst ? neu + rechnen : rechnen + (text.length && !b.weg ? neu : "")}</div>`;
+  };
+  let h = inhalt(b); const nr = zeigen(h);
+  const tasten = () => { an("los", () => zaehlen(b)); if (document.getElementById("bild")) an("bild", () => neuesBild(b)); };
+  tasten();
+  // Das Tablet liegt oft offen da: Zeit und Bild alle 30 Sekunden auffrischen
+  const frisch = async () => {
+    if (nr !== LAUF_NR) return;
+    if (!bisWahl().includes(st.bis)) return bisFragen(true);           // um 14 Uhr wechselt das Ziel von 16 Uhr auf Ladenschluss
+    try { const n = await laden(); if (nr !== LAUF_NR) return; if (!n) return standPruefen(); b = n; } catch (_) { /* alter Stand bleibt, nur die Zeit läuft */ }
+    const x = inhalt(b); if (x !== h) { h = m.innerHTML = x; tasten(); }
+    setTimeout(frisch, 30000);
+  };
+  setTimeout(frisch, 30000);
+}
+async function zaehlen(b) {
+  if (!bisWahl().includes(st.bis)) return bisFragen(true);             // Tablet lag offen da, die gezeigte Zielzeit gilt nicht mehr
+  const start = Date.now(), nr = zeigen(`<h1>Regal wird gezählt</h1><div class="kb-balken gross"><i id="b" data-w="4"></i></div><p class="kb-leise">Bild von ${uhr(b.zeit)} Uhr. Das dauert nur ein paar Sekunden.</p>`);
+  const lauf = setInterval(() => { const i = document.getElementById("b"); if (nr !== LAUF_NR || !i) return clearInterval(lauf); i.style.width = Math.min(96, 100 * (1 - Math.exp(-(Date.now() - start) / 2500))) + "%"; }, 200);
+  try {
+    const frist = new Promise((_, r) => setTimeout(() => r(new Error("Die Auswertung antwortet nicht")), 25000));
+    const a = await Promise.race([ruf("/functions/v1/backen-schnell", { markt: st.markt }), frist]); if (nr !== LAUF_NR) return;
+    if (a.rueckfall) return bisherPruefen(a.grund);
+    const l = { ...a.lauf, zeit: kennungZeit(a.stand) };
+    if (!a.faecher) return uebernehmen(l);                               // dieses Bild wurde schon beantwortet
+    const artikel = await st.vorab; if (nr !== LAUF_NR) return;
+    st.lauf = l; planUebernehmen(l, { faecher: a.faecher, artikel: a.artikel }, artikel); fragenStellen();
+  } catch (e) { if (nr !== LAUF_NR) return; if (/^Keine Verbindung/.test(e.message)) fehlerZeigen(e, standPruefen); else bisherPruefen(e.message.replace(/\.$/, "")); }
+  finally { clearInterval(lauf); }
+}
+// Neues Bild: Die Kamera nimmt auf und legt es bereit, danach wird gleich gezählt. Die kleine Datei sagt ihr, dass sie nicht selbst zählen soll.
+const wunschArt = art => fetch(SB_URL + BEREIT().replace("%/", "") + "wunsch.json", { method: "POST", headers: { ...H, "Content-Type": "application/json", "x-upsert": "true", "cache-control": "no-cache" }, body: JSON.stringify({ art }) }).catch(() => {});
+async function neuesBild(vorher) {
+  const start = Date.now(), nr = zeigen(`<h1>Neues Bild wird gemacht</h1><div class="kb-balken gross"><i id="b" data-w="2"></i></div><p id="t">Die Kamera wurde gefragt.</p><p class="kb-leise">Bitte nicht vor dem Regal stehen. Das dauert ein bis zwei Minuten, danach wird gleich gezählt.</p>`);
+  try {
+    await wunschArt("bild");
+    const a = await rpc("backshop_kamera_anfordern", { p_markt: st.markt }); if (nr !== LAUF_NR) return;
+    if (!a?.ok) throw new Error((a?.grund || "Die Kamera antwortet nicht") + ".");
+  } catch (e) { if (nr === LAUF_NR) fehlerZeigen(e, standPruefen); return; }
+  const takt = async () => {
+    if (nr !== LAUF_NR) return;
+    const s = (Date.now() - start) / 1000; document.getElementById("b").style.width = Math.min(96, 100 * (1 - Math.exp(-s / 60))) + "%";
+    try {
+      const [k, n] = await Promise.all([rpc("backshop_kamera_stand", { p_markt: st.markt }), bereitHolen()]); if (nr !== LAUF_NR) return;
+      if (n && n.kennung > vorher.kennung) return zaehlen(n);
+      if (k?.fehler) return fehlerZeigen(new Error(k.meldung + "."), standPruefen);
+      if (k?.meldung && k.meldung !== "fertig") document.getElementById("t").textContent = k.meldung + ".";
+    } catch (_) { /* naechste Runde */ }
+    if (s > 420) return fehlerZeigen(new Error("Die Kamera hat nach 7 Minuten kein neues Bild geliefert."), standPruefen);
+    setTimeout(takt, 3000);
+  };
+  setTimeout(takt, 3000);
+}
+
+// ---- 3b Bisheriger Weg: die Kamera zählt selbst ----------------------------------
 // Benedikt 28.12.2026 12:07: Die Kamera macht alle 10 Minuten ein Bild. Berechnet wird von selbst nur das letzte vor 11 und 15 Uhr. Dazwischen wählt der
 // Mitarbeiter: das schon berechnete Bild oder das neueste. Bis 30 Minuten ist das berechnete klar empfohlen.
-const seit = d => { const n = Math.max(0, Math.round((jetzt() - d) / 60000)); return n < 1 ? "gerade eben" : n < 90 ? `vor ${n} ${n === 1 ? "Minute" : "Minuten"}` : `vor ${Math.floor(n / 60)} Std. ${n % 60} Min.`; };
-async function standPruefen() {
+async function bisherPruefen(hinweis) {
   const nr = zeigen(`<h1>Einen Moment …</h1><p class="kb-leise">Der letzte Stand der Kamera wird geladen.</p>`);
   try {
     const [l, k] = await Promise.all([standHolen(), rpc("backshop_kamera_stand", { p_markt: st.markt }).catch(() => null)]); if (nr !== LAUF_NR) return;
@@ -139,9 +238,9 @@ async function standPruefen() {
     const alt = l && !l.gebacken && l.alter <= ALT ? l : null, weg = k?.erreichbar === false;
     let bild = k?.bild_am ? new Date(k.bild_am) : null; if (bild && jetzt() - bild > NEUESTES * 60000) bild = null;          // sonst nimmt die Kamera auf Wunsch neu auf
     if (bild && l && bild <= l.gebacken) {
-      zeigen(`<h1>Gleich gibt es ein neues Bild</h1><div class="kb-meldung">Das neueste Bild ist von ${uhr(bild)} Uhr. Danach wurde schon gebacken. Die Kamera macht alle 10 Minuten ein neues Bild.</div>
+      zeigen(`<h1>Gleich gibt es ein neues Bild</h1><div class="kb-meldung">Das neueste Bild ist von ${uhr(bild)} Uhr. Danach wurde schon gebacken. Die Kamera macht alle paar Minuten ein neues Bild.</div>
         <button class="kb-k haupt" id="w">Noch einmal prüfen</button>`);
-      return an("w", standPruefen);
+      return an("w", () => bisherPruefen());
     }
     if (alt && bild && bild - alt.zeit < 60000) return uebernehmen(alt);                                                     // das berechnete Bild ist das neueste
     const knopf = (id, erst, text, klein) => `<button class="kb-k${erst ? " haupt" : ""}" id="${id}">${erst && alt && !weg ? "<em>Empfohlen</em>" : ""}${text}<small>${klein}</small></button>`;
@@ -150,18 +249,19 @@ async function standPruefen() {
     const z = weg ? "" : bild ? knopf("z", !altErst, "Neuestes Bild verwenden", `von ${uhr(bild)} Uhr (${seit(bild)}), wird jetzt gezählt, dauert etwa 3 Minuten`)
       : knopf("z", !altErst, "Regal neu aufnehmen", "dauert etwa 4 Minuten, bitte nicht vor dem Regal stehen");
     const text = weg ? "Die Kamera ist gerade nicht erreichbar." : !l ? "Heute wurde noch kein Bild berechnet." : l.gebacken ? `Seit dem berechneten Bild (${uhr(l.zeit)} Uhr) wurde schon gebacken.` : !alt ? `Das letzte berechnete Bild ist von ${uhr(l.zeit)} Uhr.` : "";
-    zeigen(`<h1>${a && z ? "Mit welchem Bild rechnen?" : "Stand der Kamera"}</h1><p class="kb-leise">Backen für bis ${st.bis} Uhr</p>${text ? `<div class="kb-meldung">${text}</div>` : ""}
+    zeigen(`<h1>${a && z ? "Mit welchem Bild rechnen?" : "Stand der Kamera"}</h1><p class="kb-leise">Backen für bis ${st.bis} Uhr</p>${typeof hinweis === "string" ? `<div class="kb-meldung">${esc(hinweis)}. Es geht mit dem bisherigen Weg weiter.</div>` : ""}${text ? `<div class="kb-meldung">${text}</div>` : ""}
       <div class="kb-wahlbild">${altErst ? a + z : z + a}</div>${weg ? `<div class="kb-ab"><button class="kb-k" id="w">Noch einmal prüfen</button></div>` : ""}`);
-    if (z) an("z", () => anfordern(l?.id)); if (a) an("alt", () => uebernehmen(alt)); if (weg) an("w", standPruefen);
-  } catch (e) { if (nr === LAUF_NR) fehlerZeigen(e, standPruefen); }
+    if (z) an("z", () => anfordern(l?.id)); if (a) an("alt", () => uebernehmen(alt)); if (weg) an("w", () => bisherPruefen());
+  } catch (e) { if (nr === LAUF_NR) fehlerZeigen(e, () => bisherPruefen()); }
 }
 async function anfordern(letzte) {
   document.getElementById("z").disabled = true;
   try {
+    await wunschArt("lauf");                                           // sonst gilt ein „Neues Bild“ der letzten drei Minuten weiter und die Kamera zählt nicht
     const a = await rpc("backshop_kamera_anfordern", { p_markt: st.markt });
     if (!a?.ok) throw new Error((a?.grund || "Die Kamera antwortet nicht") + ".");
     warten("Die Kamera wurde gefragt.", letzte ?? 0);
-  } catch (e) { fehlerZeigen(e, standPruefen); }
+  } catch (e) { fehlerZeigen(e, () => bisherPruefen()); }
 }
 // letzte = Nummer des Laufs vor dem Knopfdruck: fertig ist ein neuerer. undefined = der laufende Lauf der Kamera wird abgewartet
 function warten(text, letzte) {
@@ -173,11 +273,11 @@ function warten(text, letzte) {
     try {
       const k = wunsch ? await rpc("backshop_kamera_stand", { p_markt: st.markt }) : null, l = await standHolen(); if (nr !== LAUF_NR) return;
       if (l?.fertig && (!wunsch || l.id !== letzte || k?.meldung === "fertig")) return uebernehmen(l);
-      if (k?.fehler) return fehlerZeigen(new Error(k.meldung + "."), standPruefen);
+      if (k?.fehler) return fehlerZeigen(new Error(k.meldung + "."), () => bisherPruefen());
       if (k?.meldung && k.meldung !== "fertig") document.getElementById("t").textContent = k.meldung + ".";
     } catch (_) { /* naechste Runde */ }
     if (nr !== LAUF_NR) return;
-    if (s > 480) return fehlerZeigen(new Error("Die Kamera hat nach 8 Minuten kein Ergebnis geliefert."), standPruefen);
+    if (s > 480) return fehlerZeigen(new Error("Die Kamera hat nach 8 Minuten kein Ergebnis geliefert."), () => bisherPruefen());
     setTimeout(takt, 4000);
   };
   setTimeout(takt, 1500);
