@@ -681,9 +681,9 @@ async function adresseAnwenden(){
     loadBestellung();
   } else if(a === "auflegen") auflegen.auflegenZeigen({ort: $("bkAuflegen"), markt: m, laden: auflegeZeilen});
 }
-// Verkäufe vor 12 Uhr der letzten Wochen, über den Jahreswechsel (Kalenderwoche 52, 53, 1) mit zwei Bereichen
-const auflegeZeilen = (m, fenster) => fetchAllPaged(() => db.from("backshop_sales").select("market,article_no,article_name,year,iso_week,weekday,hour,menge")
-  .eq("market", m).lt("hour", 12).or(fenster.map(f => `and(year.eq.${f.jahr},iso_week.gte.${f.von},iso_week.lte.${f.bis})`).join(","))
+// Verkäufe der letzten Wochen: vor 12 Uhr alle Tage, ab 12 Uhr nur die zwei wählbaren Wochentage (31.12.2026: unter einem Blech am Tag nur Stück), über den Jahreswechsel (Kalenderwoche 52, 53, 1) mit zwei Bereichen
+const auflegeZeilen = (m, fenster, tage) => fetchAllPaged(() => db.from("backshop_sales").select("market,article_no,article_name,year,iso_week,weekday,hour,menge")
+  .eq("market", m).or(`hour.lt.12,weekday.in.(${tage.join(",")})`).or(fenster.map(f => `and(year.eq.${f.jahr},iso_week.gte.${f.von},iso_week.lte.${f.bis})`).join(","))
   .order("year").order("iso_week").order("weekday").order("hour").order("article_no").order("id"), {wiederholen: 2});
 function reiterSetzen(name){
   ansichtZeigen(name);

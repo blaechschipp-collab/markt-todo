@@ -4,6 +4,8 @@
    Was morgens aufgelegt wird, reicht bis 12 Uhr. Danach gilt Backen um 11 und um 15 Uhr.
    1. Bedarf je Artikel: Durchschnitt der Verkäufe vor 12 Uhr am gleichen Wochentag, letzte 8 passende Wochen, kaufmännisch gerundet.
    2. Je Backprogramm volle Bleche: aufrunden, nur bei höchstens einem Viertel Blech Überstand abrunden, nie unter ein Blech.
+      Ausnahme (Benedikt 31.12.2026 10:18: "wenn wir am Tag weniger als 1 Blech verkaufen, bitte immer nur Stück backen"): Verkauft ein Backprogramm am
+      ganzen Wochentag im Durchschnitt weniger als ein Blech, wird nur der Bedarf in Stück aufgelegt.
    3. Auftauware und Partykranz stückweise. Was sich nicht zuordnen lässt, steht unter "Bitte selbst prüfen" und wird nicht mitgerechnet. */
 import { isWorkingDay, nextWorkingDayISO, isoWeekOf, artikelToBackprogramm } from "./baeckerei.js";
 
@@ -35,13 +37,14 @@ const BEIDE = ["2330982007", "2396638003", "1616200000", "2224990004", "16162250
   "4976768009", "1196215003", "4651681007", "6010761003", "7016884006", "2396594004", "3517088002", "2835358000", "6219927006", "3517105006", "5801307008", "7181971002", "5805921000", "7259990005",
   "3841144001", "2699582007", "2396657004", "3893647006", "2464199005", "4139344006", "6215275000", "2860326009", "6117827002"];
 export const AM_REGAL = {
-  "Billigheim-Ingenheim": [...BEIDE, "6575758009", "6010269002", "2835380007", "5805928001", "7270948001"],
-  "Steinfeld": [...BEIDE, "7374440003"]
+  "Billigheim-Ingenheim": [...BEIDE, "6575758009", "6010269002", "2835380007", "5805928001", "7270948001", "4056192003"],
+  "Steinfeld": [...BEIDE, "7374440003", "7377367008"]
 };
 /* Der Name allein reicht artikelToBackprogramm hier nicht. Werte aus der Farbzuordnung des Ordersatzes (app_settings, ordersatz_color_map). */
-const PROGRAMM_FEST = { "6219927006": "croissants", "6010269002": "croissants", "2396657004": "baguette", "5805928001": "auftau" };
+const PROGRAMM_FEST = { "6219927006": "croissants", "6010269002": "croissants", "2396657004": "baguette", "5805928001": "auftau", "7377367008": "auftau" };
 /* Bekannt und nicht Teil des Plans: Pizzazunge und Laugenzunge liegen nicht im Backshop-Regal (ls_backshop_verkauf), "SUM." ist eine Sammelnummer der Kasse */
-const NICHT_IM_PLAN = new Set(["4442014001", "4442015004", "1487504003"]);
+const NICHT_IM_PLAN = new Set(["4442014001", "4442015004", "1487504003", "6849826009"]);        /* Berliner, Packung mit 6: taut der Markt selbst auf (Benedikt 31.12.2026 10:19) */
+const EINZELN_BACKEN = new Set(["4056192003"]);                               /* Pizza Margherita: backen, nur nach Stück (Benedikt 31.12.2026 10:19) */
 
 /* null = unbekannt, das ist hier NICHT Auftauware */
 const ohneUmlaut = s => String(s || "").replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
@@ -108,7 +111,7 @@ const FEHLT = { leer: "Es sind keine Verkaufsdaten da.", alt: "Die Verkaufsdaten
 /* rows: Zeilen aus backshop_sales (market, article_no, article_name, year, iso_week, weekday, hour, menge) */
 export function berechnePlan({ rows, markt, zielISO, heuteISO }) {
   const tag = wochentag(zielISO), schluessel = (j, w) => j * 100 + Number(w);
-  const eigene = (rows || []).filter(r => r.market === markt && r.hour < BIS_STUNDE);
+  const ganzerTag = (rows || []).filter(r => r.market === markt), eigene = ganzerTag.filter(r => r.hour < BIS_STUNDE);
   if (!eigene.length) return { ok: false, grund: FEHLT.leer };
   const erste = {}, letzte = {}, namen = {}, wochenDa = new Set(), tagWochen = new Set(), summe = {};
   for (const r of eigene) {
@@ -133,14 +136,22 @@ export function berechnePlan({ rows, markt, zielISO, heuteISO }) {
     const zaehlt = wochen.filter(w => erste[nr] === alleWochen[0] || w.k >= erste[nr]);
     return zaehlt.length ? Math.max(0, zaehlt.reduce((s, w) => s + ((summe[nr] || {})[w.k] || 0), 0) / zaehlt.length) : 0;
   };
+  // Durchschnitt am ganzen Tag (alle Stunden), nur für die Frage "weniger als ein Blech?"
+  const tagSumme = {};
+  for (const r of ganzerTag) if (r.weekday === tag) { const nr = String(r.article_no), k = schluessel(r.year, r.iso_week); (tagSumme[nr] = tagSumme[nr] || {})[k] = (tagSumme[nr][k] || 0) + (Number(r.menge) || 0); }
+  const amTag = nr => {
+    const zaehlt = wochen.filter(w => erste[nr] === alleWochen[0] || w.k >= erste[nr]);
+    return zaehlt.length ? Math.max(0, zaehlt.reduce((s, w) => s + ((tagSumme[nr] || {})[w.k] || 0), 0) / zaehlt.length) : 0;
+  };
   const zeile = nr => { const x = schnitt(nr); return { nr, name: nameVon(nr, namen[nr]), schnitt: x, bedarf: runden(x) }; };
-  const gruppen = {}, auftau = [], pruefen = []; let partykranz = null;
+  const gruppen = {}, auftau = [], einzeln = [], pruefen = []; let partykranz = null;
   const amRegal = new Set(AM_REGAL[markt] || []);
   for (const nr of amRegal) {
     if (!namen[nr]) continue;
     const a = zeile(nr); if (!a.bedarf) continue;
     const key = programmVon(nr, namen[nr]);
     if (nr === PARTYKRANZ) partykranz = { ...a, menge: a.bedarf };
+    else if (EINZELN_BACKEN.has(nr)) einzeln.push({ ...a, menge: a.bedarf });
     else if (key === "auftau") auftau.push({ ...a, menge: a.bedarf });
     else if (PROGRAMME.some(p => p.key === key)) (gruppen[key] = gruppen[key] || []).push({ ...a, plaetze: PLAETZE[nr] || 1 });
     else pruefen.push({ ...a, grund: "Backen oder auftauen ist nicht geklärt" });
@@ -154,9 +165,10 @@ export function berechnePlan({ rows, markt, zielISO, heuteISO }) {
   }
   const groesse = (a, b) => b.menge - a.menge || b.schnitt - a.schnitt || a.name.localeCompare(b.name, "de");
   const programme = PROGRAMME.filter(p => gruppen[p.key]).map(p => {
-    const { bleche, menge } = aufBleche(gruppen[p.key], p.jeBlech), artikel = gruppen[p.key].map(a => ({ ...a, menge: menge[a.nr] })).sort(groesse);
-    return { ...p, bleche, artikel, bedarf: artikel.reduce((s, a) => s + a.bedarf, 0), stueck: artikel.reduce((s, a) => s + a.menge, 0), plaetzeBedarf: artikel.reduce((s, a) => s + a.bedarf * a.plaetze, 0) };
+    const verkauf = gruppen[p.key].reduce((s, a) => s + a.plaetze * amTag(a.nr), 0), stueckweise = verkauf < p.jeBlech - 1e-9;
+    const { bleche, menge } = stueckweise ? { bleche: 0, menge: Object.fromEntries(gruppen[p.key].map(a => [a.nr, a.bedarf])) } : aufBleche(gruppen[p.key], p.jeBlech), artikel = gruppen[p.key].map(a => ({ ...a, menge: menge[a.nr] })).sort(groesse);
+    return { ...p, bleche, stueckweise, verkauf, artikel, bedarf: artikel.reduce((s, a) => s + a.bedarf, 0), stueck: artikel.reduce((s, a) => s + a.menge, 0), plaetzeBedarf: artikel.reduce((s, a) => s + a.bedarf * a.plaetze, 0) };
   });
-  return { ok: true, markt, ziel: zielISO, tag, wochen, ausgelassen, programme, partykranz, auftau: auftau.sort(groesse), pruefen: pruefen.sort((a, b) => b.bedarf - a.bedarf || a.name.localeCompare(b.name, "de")),
+  return { ok: true, markt, ziel: zielISO, tag, wochen, ausgelassen, programme, partykranz, einzeln: einzeln.sort(groesse), auftau: auftau.sort(groesse), pruefen: pruefen.sort((a, b) => b.bedarf - a.bedarf || a.name.localeCompare(b.name, "de")),
     bleche: programme.reduce((s, p) => s + p.bleche, 0) };
 }

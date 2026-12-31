@@ -46,7 +46,7 @@ async function laden() {
   ort.innerHTML = `<div class="bk-karte bk-hinweis">Der Auflegeplan wird geladen ...</div>`;
   try {
     const frist = new Promise((_, r) => setTimeout(() => r(new Error("Der Server antwortet nicht.")), FRIST));
-    const z = await Promise.race([holen(markt, ladeFenster(heute)), frist]);
+    const z = await Promise.race([holen(markt, ladeFenster(heute), tage.map(wochentag)), frist]);
     if (n !== nr) return;
     zeilen = z || []; geladen = heute; zeichnen();
   } catch (e) {
@@ -78,11 +78,12 @@ function zeichnen() {
   const hinweis = tagHinweis(tag);
   ort.innerHTML = wahl + kopf + (hinweis ? `<div class="al-hinweis">${esc(hinweis)}</div>` : "")
     + `<p class="al-summe"><b>${bleche(p.bleche)}</b> <span>reichen bis 12 Uhr</span> <span id="alStand" role="status"></span></p>`
-    + p.programme.map(g => block(g.key, g.key, `${bleche(g.bleche)} ${g.name}`, `${g.stueck} Stück`, g.artikel.map(a => zeile(a, a.plaetze > 1 ? `zählt doppelt, ${g.jeBlech / a.plaetze} passen auf ein Blech` : "")).join(""))).join("")
+    + p.programme.map(g => block(g.key, g.key, g.stueckweise ? `${g.name}, nur Stück` : `${bleche(g.bleche)} ${g.name}`, g.stueckweise ? `${g.stueck} Stück, kein volles Blech` : `${g.stueck} Stück`, g.artikel.map(a => zeile(a, a.plaetze > 1 ? `zählt doppelt, ${g.jeBlech / a.plaetze} passen auf ein Blech` : "")).join(""))).join("")
     + (p.partykranz ? block("partykranz", "brot", "Partykranz extra", "einzeln", zeile(p.partykranz)) : "")
+    + (p.einzeln.length ? block("einzeln", "croissants", "Einzeln backen", "nur Stück", p.einzeln.map(a => zeile(a)).join("")) : "")
     + (p.auftau.length ? block("auftau", "auftau", "Nur auftauen", "einzelne Stück, kein Blech", p.auftau.map(a => zeile(a)).join("")) : "")
     + (p.pruefen.length ? `<section class="al-pruefen"><h2>Bitte selbst prüfen</h2><p>Diese Ware wird verkauft, ist hier aber noch nicht eingeordnet. Sie ist oben nicht mitgerechnet.</p><ul>${p.pruefen.map(a => `<li>${esc(a.name)}: sonst etwa ${a.bedarf} Stück</li>`).join("")}</ul></section>` : "")
-    + `<p class="al-fuss">Durchschnitt der Verkäufe vor 12 Uhr an ${p.wochen.length === 1 ? "einem Tag" : p.wochen.length + " Tagen"} (${esc(p.tag)}), Kalenderwochen ${[...p.wochen].reverse().map(w => w.woche).join(", ")}${p.wochen.length < WOCHEN ? ". Üblich sind acht Wochen, es fehlen Daten" : ""}. Danach auf volle Bleche gebracht: 12 Stück je Blech, Baguettes 5, Laugenkranz 6.${p.ausgelassen.length ? ` Nicht mitgezählt: ${p.ausgelassen.map(a => kurzDatum(a.datum)).join(", ")} (Feiertag, Heiligabend oder Silvester).` : ""}</p>
+    + `<p class="al-fuss">Durchschnitt der Verkäufe vor 12 Uhr an ${p.wochen.length === 1 ? "einem Tag" : p.wochen.length + " Tagen"} (${esc(p.tag)}), Kalenderwochen ${[...p.wochen].reverse().map(w => w.woche).join(", ")}${p.wochen.length < WOCHEN ? ". Üblich sind acht Wochen, es fehlen Daten" : ""}. Danach auf volle Bleche gebracht: 12 Stück je Blech, Baguettes 5, Laugenkranz 6. Verkaufen wir am ganzen Tag weniger als ein Blech, steht hier nur die Stückzahl.${p.ausgelassen.length ? ` Nicht mitgezählt: ${p.ausgelassen.map(a => kurzDatum(a.datum)).join(", ")} (Feiertag, Heiligabend oder Silvester).` : ""}</p>
       <p class="al-fuss"><b>Vor Feiertagen und bei Aktionen bitte anpassen.</b> Ab 11 Uhr gilt „Backen“: um 11 Uhr für bis 16 Uhr und um 15 Uhr für bis Ladenschluss.</p>`;
   anTage();
   const abgleichen = () => {
